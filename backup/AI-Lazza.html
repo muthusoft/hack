@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI-lazza • AI Software Development Factory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .agent-card { transition: all 0.2s ease; }
+    .agent-card.running { animation: pulse 1.5s infinite; }
+    .log-line { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-200">
+  <div class="max-w-full mx-auto px-6 py-8">
+    <!-- Header -->
+    <div class="flex items-center gap-3 mb-8">
+      <div>
+        <div class="text-3xl font-semibold tracking-tight text-emerald-400">AI-lazza</div>
+        <div class="text-sm text-zinc-400 -mt-0.5">AI Software Development Factory</div>   Built by <span class="text-emerald-400">Team-5</span> team.
+      </div>
+    </div>
+
+    <div class="mb-8">
+      <div class="text-4xl font-semibold tracking-tighter leading-none mb-3">
+        Turn any business problem into full SDLC artifacts + working code
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div class="mb-8">
+      <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <!-- Left: Large Business Problem -->
+        <div class="lg:col-span-3">
+          <label class="block text-sm font-medium text-zinc-400 mb-1">Enter Business Problem, and watch the progress</label>
+          <textarea id="problemInput"
+            class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-600 rounded-2xl p-5 text-lg h-48 resize-y"
+            placeholder="Describe the business problem in detail..."></textarea>
+        </div>
+
+        <!-- Right: Name, Tagline, Key -->
+        <div class="lg:col-span-2 space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-zinc-400 mb-1">Project Name (for folder & title)</label>
+            <input id="projectName" type="text" 
+              class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-600 rounded-2xl p-3 text-sm font-medium"
+              placeholder="MyApp">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-zinc-400 mb-1">Short Tagline</label>
+            <input id="tagline" type="text" 
+              class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-600 rounded-2xl p-3 text-sm"
+              placeholder="Short tagline for your project">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-zinc-400 mb-1">LiteLLM API Key</label>
+            <input id="apiKey" type="password" 
+              class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-600 rounded-2xl p-3 font-mono text-sm"
+              placeholder="sk-...">
+            <div class="text-xs text-zinc-500 mt-1">Only used for command generation</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
+        <div>
+          <label class="block text-sm font-medium text-zinc-400 mb-1">Resume from folder (optional)</label>
+          <input id="fromRunInput" type="text"
+            class="w-full bg-zinc-900 border border-zinc-700 focus:border-sky-600 rounded-2xl p-3 text-sm font-mono"
+            placeholder="generated/MyApp-20260703-1013">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-zinc-400 mb-1">Start at phase (optional)</label>
+          <select id="fromPhaseInput"
+            class="w-full bg-zinc-900 border border-zinc-700 focus:border-sky-600 rounded-2xl p-3 text-sm">
+            <option value="">Full pipeline</option>
+            <option value="code" selected>code — regenerate app only</option>
+            <option value="prompts">prompts — coding prompts + code</option>
+            <option value="api">api — API spec onward</option>
+            <option value="specs">specs — specs onward</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-3 mt-4">
+        <button onclick="launchFactory()"
+          class="px-8 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-lg">
+          Launch Pipeline
+        </button>
+
+        <button onclick="copyCommand()"
+          class="px-6 py-3 rounded-2xl border border-zinc-700 hover:bg-zinc-900 text-sm">
+          📋 Copy Command
+        </button>
+
+
+      </div>
+    </div>
+
+    <!-- Agent Pipeline -->
+    <div class="mb-8">
+      <div class="flex items-center justify-between mb-3 px-1">
+        <div class="font-medium">Agent Pipeline</div>
+        <div id="runPathDisplay" class="text-xs text-emerald-500 font-mono hidden"></div>
+      </div>
+
+      <div id="pipeline" class="flex flex-wrap items-center gap-2">
+        <!-- Populated by JS with arrows -->
+      </div>
+    </div>
+
+    <!-- Live Log -->
+    <div id="logSection" class="mb-8 hidden">
+      <div class="text-xs uppercase tracking-widest text-zinc-500 mb-2 px-1">Live Log</div>
+      <div id="logBox" 
+           class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 font-mono text-sm max-h-48 overflow-auto">
+      </div>
+    </div>
+
+
+    <!-- Deliverables -->
+    <div id="deliverablesSection" class="hidden">
+      <div class="flex items-center justify-between mb-4">
+        <div class="font-semibold text-xl">Deliverables</div>
+                <button onclick="loadRealDeliverables()"
+          class="px-6 py-3 rounded-2xl border border-zinc-700 hover:bg-zinc-900 text-sm">
+          update Deliverables folder
+        </button>
+        <div class="text-xs text-zinc-500">Open files from the generated folder</div>
+      </div>
+
+      <div class="mb-3 flex gap-2 items-center">
+        <input id="runFolderInput" placeholder="generated/my-problem-20260701-1234" 
+               class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-2 text-sm font-mono">
+        <button onclick="refreshLinks()" 
+                class="px-4 py-2 text-sm rounded-xl border border-zinc-700 hover:bg-zinc-900">Update Links</button>
+      </div>
+
+      <div id="deliverablesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Filled by JS -->
+      </div>
+
+      <div class="mt-6 text-xs text-zinc-500">
+        Tip: After running <span class="font-mono">python ailazza.py "problem"</span>, paste the folder name above and click Update Links.
+      </div>
+    </div>
+
+
+     <!-- Code Review -->
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+        <div class="font-semibold mb-2">Code Quality Review</div>
+        <div class="text-xs text-zinc-400 mb-3">
+          Pick any generated run folder or code directory for a standalone review (separate from the pipeline).
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-3">
+          <div>
+            <label class="block text-[10px] uppercase tracking-widest text-zinc-500 mb-1">Pick generated folder</label>
+            <select id="reviewFolderSelect" onchange="onReviewFolderPick()"
+              class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-mono">
+              <option value="">— Select a run folder —</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-widest text-zinc-500 mb-1">Or enter path manually</label>
+            <input id="reviewRunPath" type="text"
+              class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-mono"
+              placeholder="generated/MyApp-20260703-1104"
+              oninput="syncReviewPathFromRun()">
+          </div>
+        </div>
+        <div class="flex gap-2 mb-3">
+          <input id="reviewPath" type="text" 
+                 class="flex-1 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-mono"
+                 placeholder="generated/MyApp-.../app (or any code folder)">
+          <button onclick="refreshRunList()" 
+                  class="text-xs px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600">
+            Refresh Folders
+          </button>
+          <button onclick="copyReviewCommand()" 
+                  class="text-xs px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600">
+            Copy Review Command
+          </button>
+        </div>
+        <div class="text-[10px] text-zinc-500 mb-2">
+          Runs: <code class="font-mono">python ailazza.py --review-folder &lt;run-folder-or-app&gt;</code>
+        </div>
+        <div class="flex gap-2 mb-2">
+          <button onclick="runReviewViaServer()" 
+                  class="text-xs px-3 py-1 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-600">
+            Run Review (via server)
+          </button>
+          <button id="viewReportBtn" onclick="viewReviewReport()"
+                  class="text-xs px-3 py-1 rounded bg-zinc-700 hover:bg-zinc-600 border border-zinc-600">
+            View Report
+          </button>
+        </div>
+
+        <!-- Live Review Execution Window -->
+        <div id="reviewLogSection" class="hidden">
+          <div class="text-xs uppercase tracking-widest text-zinc-500 mb-1">Review Log</div>
+          <div id="reviewLogBox" 
+               class="bg-black border border-zinc-700 rounded-xl p-3 font-mono text-xs max-h-32 overflow-auto whitespace-pre-wrap">
+          </div>
+        </div>
+      </div>
+
+      <hr><br><br><br><br>
+
+
+        <!-- Real Generation + Code Review (separate from visual simulation) -->
+    <div class="mb-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Real Generation Command -->
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+        <div class="font-semibold mb-2 flex items-center gap-2">
+          <span>Want to do it in shell use these code</span>
+          <span class="text-[10px] px-2 py-0.5 bg-amber-900 text-amber-300 rounded">Run in Terminal</span>
+        </div>
+        <div class="text-xs text-zinc-400 mb-3">
+           Use the command below to run the full factory and generate real files.
+        </div>
+        <div id="realCommandBox" 
+             class="bg-black rounded-xl p-3 text-xs font-mono text-emerald-300 min-h-[60px] whitespace-pre-wrap break-all mb-3 border border-zinc-700">
+          Run the factory from the UI to see the command here...
+        </div>
+        <button onclick="copyRealCommand()" 
+                class="text-xs px-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600">
+          Copy Command
+        </button>
+      </div>
+ <div class="mt-10 text-xs text-zinc-500 border-t border-zinc-800 pt-6 max-w-3xl">
+      <strong>Real generation (terminal):</strong><br>
+      <code class="font-mono text-emerald-400">python ailazza.py "your full business problem text here"</code><br><br>
+      <strong>Standalone code review (terminal):</strong><br>
+      <code class="font-mono text-emerald-400">python ailazza.py --review-folder generated/MyApp-20260703-1104</code><br><br>
+      <strong>Tip:</strong> Start <code class="font-mono">python server.py</code> and open
+      <code class="font-mono">http://localhost:8001/AI-Lazza.html</code> so the UI stays linked to live runs.
+    </div>
+    </div>
+ 
+    </div>
+
+ 
+
+  <script>
+    let isRealExecution = false;
+    let realPollInterval = null;
+    let reviewPollInterval = null;
+    let lastReviewReportPath = '';
+
+    // Visual order: PO before BA (swapped panels). Execution order differs — BA runs longer first.
+    const AGENTS = [
+       { key: 'analyst', label: 'Business Analyst', desc: 'Requirements + NFRs + Personas' },
+      { key: 'po', label: 'Product Owner', desc: 'User Stories & Acceptance Criteria' },
+      { key: 'arch', label: 'Architecture Agent', desc: 'Context + Container Diagrams' },
+      { key: 'db', label: 'Database Agent', desc: 'Schema + ER Diagram + Sample Data' },
+      { key: 'ssd', label: 'SSD + Specs', desc: 'Story-to-Spec + Structured YAML' },
+      { key: 'api', label: 'API & DSL', desc: 'Endpoints + Validation Rules' },
+      { key: 'prompts', label: 'Prompt Generator', desc: 'AI Coding Prompts for Cursor/Claude' },
+      { key: 'code', label: 'Code Generator', desc: 'FastAPI + Self-contained HTML' },
+      { key: 'final', label: 'Final Assembly', desc: 'Tests + Traceability + Manifest' },
+    ];
+
+    const PHASE_ORDER = ['analyst', 'po', 'arch', 'db', 'ssd', 'api', 'prompts', 'code', 'final'];
+
+    let currentRunPath = '';
+
+    function initPipeline() {
+      const container = document.getElementById('pipeline');
+      container.innerHTML = '';
+      
+      AGENTS.forEach((agent, index) => {
+        const div = document.createElement('div');
+        div.id = `agent-${agent.key}`;
+        div.className = `agent-card bg-zinc-900 border border-zinc-800 rounded-2xl p-3 min-w-[140px] flex-shrink-0`;
+        div.innerHTML = `
+          <div class="flex items-center gap-2 mb-1">
+            <div id="dot-${agent.key}" class="w-2.5 h-2.5 rounded-full bg-zinc-600"></div>
+            <div class="font-medium text-sm">${agent.label}</div>
+          </div>
+          <div class="text-xs text-zinc-400 leading-tight">${agent.desc}</div>
+          <div id="status-${agent.key}" class="mt-2 text-[10px] text-zinc-500">Pending</div>
+        `;
+        container.appendChild(div);
+
+        // Add arrow between panels (except last)
+        if (index < AGENTS.length - 1) {
+          const arrow = document.createElement('div');
+          arrow.className = 'text-emerald-400 text-xl px-1 select-none';
+          arrow.innerHTML = '→';
+          container.appendChild(arrow);
+        }
+      });
+    }
+
+    function updateAgent(key, status) {
+      const dot = document.getElementById(`dot-${key}`);
+      const statusEl = document.getElementById(`status-${key}`);
+      const card = document.getElementById(`agent-${key}`);
+
+      if (!dot || !statusEl || !card) return;
+
+      card.classList.remove('running', 'border-emerald-700', 'bg-emerald-950/30', 'border-amber-500', 'bg-amber-950/30');
+
+      if (status === 'running') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        statusEl.textContent = 'Working...';
+        statusEl.className = 'mt-2 text-[10px] text-amber-400';
+        card.classList.add('running', 'border-amber-500', 'bg-amber-950/30');
+      } else if (status === 'done') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        statusEl.textContent = 'Complete';
+        statusEl.className = 'mt-2 text-[10px] text-emerald-400';
+        card.classList.add('border-emerald-700', 'bg-emerald-950/30');
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-zinc-600';
+        statusEl.textContent = 'Pending';
+        statusEl.className = 'mt-2 text-[10px] text-zinc-500';
+      }
+    }
+
+    function addLog(msg) {
+      const logBox = document.getElementById('logBox');
+      const line = document.createElement('div');
+      line.className = 'log-line py-0.5 text-zinc-300';
+      line.textContent = msg;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function showLogSection() {
+      document.getElementById('logSection').classList.remove('hidden');
+      document.getElementById('logBox').innerHTML = '';
+    }
+
+    function applyStatusToUI(status) {
+      if (status.current_phase) {
+        const currentPhaseKey = status.current_phase;
+        const phaseIndex = PHASE_ORDER.indexOf(currentPhaseKey);
+        AGENTS.forEach(a => updateAgent(a.key, 'pending'));
+        if (phaseIndex >= 0) {
+          PHASE_ORDER.forEach((key, i) => {
+            if (i < phaseIndex) {
+              updateAgent(key, 'done');
+            } else if (i === phaseIndex) {
+              const statusToSet = currentPhaseKey === 'final' && !status.running ? 'done' : 'running';
+              updateAgent(key, statusToSet);
+            }
+          });
+        }
+      }
+
+      const logBox = document.getElementById('logBox');
+      if (status.logs && status.logs.length > logBox.children.length) {
+        const newLogs = status.logs.slice(logBox.children.length);
+        newLogs.forEach(line => {
+          const div = document.createElement('div');
+          div.className = 'log-line py-0.5 text-zinc-300';
+          div.textContent = line;
+          logBox.appendChild(div);
+        });
+        logBox.scrollTop = logBox.scrollHeight;
+      }
+
+      if (status.run_path) {
+        currentRunPath = status.run_path;
+        document.getElementById('runPathDisplay').textContent = currentRunPath;
+        document.getElementById('runPathDisplay').classList.remove('hidden');
+        document.getElementById('runFolderInput').value = currentRunPath;
+        document.getElementById('reviewRunPath').value = currentRunPath;
+        document.getElementById('reviewPath').value = `${currentRunPath}/app`;
+        syncReviewFolderSelect(currentRunPath);
+      }
+    }
+
+    function startStatusPolling() {
+      if (realPollInterval) clearInterval(realPollInterval);
+      showLogSection();
+
+      realPollInterval = setInterval(async () => {
+        try {
+          const statusResp = await fetch('/status', { cache: 'no-store' });
+          const status = await statusResp.json();
+          applyStatusToUI(status);
+
+          if (!status.running) {
+            clearInterval(realPollInterval);
+            realPollInterval = null;
+            addLog(status.error ? `❌ Finished with error: ${status.error}` : '✅ Generation finished!');
+            updateAgent('final', 'done');
+            if (currentRunPath) {
+              showDeliverables(currentRunPath);
+            }
+          }
+        } catch (e) {
+          clearInterval(realPollInterval);
+          realPollInterval = null;
+        }
+      }, 800);
+    }
+
+    async function resumeActiveRunIfAny() {
+      try {
+        const statusResp = await fetch('/status', { cache: 'no-store' });
+        if (!statusResp.ok) return;
+        const status = await statusResp.json();
+        if (!status.running && (!status.logs || status.logs.length === 0)) return;
+
+        initPipeline();
+        showLogSection();
+        applyStatusToUI(status);
+
+        if (status.running) {
+          addLog('▶ Reconnected to active generation run...');
+          if (!status.current_phase) updateAgent('analyst', 'running');
+          startStatusPolling();
+        } else if (status.run_path) {
+          currentRunPath = status.run_path;
+          showDeliverables(status.run_path);
+          updateAgent('final', 'done');
+        }
+      } catch (e) {
+        // Server not available
+      }
+    }
+
+    async function refreshRunList() {
+      try {
+        const resp = await fetch('/list-runs', { cache: 'no-store' });
+        if (!resp.ok) throw new Error('list-runs failed');
+        const data = await resp.json();
+        const select = document.getElementById('reviewFolderSelect');
+        const current = select.value;
+        select.innerHTML = '<option value="">— Select a run folder —</option>';
+        (data.runs || []).forEach(run => {
+          const opt = document.createElement('option');
+          opt.value = run.path;
+          opt.textContent = `${run.name}${run.has_app ? ' (has app/)' : ''}`;
+          opt.dataset.reviewPath = run.review_path;
+          select.appendChild(opt);
+        });
+        if (current) select.value = current;
+      } catch (e) {
+        console.warn('Could not load generated folders', e);
+      }
+    }
+
+    function syncReviewFolderSelect(runPath) {
+      const select = document.getElementById('reviewFolderSelect');
+      for (const opt of select.options) {
+        if (opt.value === runPath) {
+          select.value = runPath;
+          return;
+        }
+      }
+    }
+
+    function onReviewFolderPick() {
+      const select = document.getElementById('reviewFolderSelect');
+      const runPath = select.value;
+      if (!runPath) return;
+      document.getElementById('reviewRunPath').value = runPath;
+      const selected = select.options[select.selectedIndex];
+      const reviewPath = selected?.dataset?.reviewPath || `${runPath}/app`;
+      document.getElementById('reviewPath').value = reviewPath;
+      currentRunPath = runPath;
+      document.getElementById('runFolderInput').value = runPath;
+      showDeliverables(runPath);
+    }
+
+    function syncReviewPathFromRun() {
+      const runPath = document.getElementById('reviewRunPath').value.trim();
+      if (!runPath) return;
+      document.getElementById('reviewPath').value = runPath.endsWith('/app') || runPath.endsWith('\\app')
+        ? runPath
+        : `${runPath.replace(/[/\\]$/, '')}/app`;
+      syncReviewFolderSelect(runPath);
+    }
+
+    async function launchFactory() {
+      const problem = document.getElementById('problemInput').value.trim();
+      const apiKey = document.getElementById('apiKey').value.trim();
+      const projName = document.getElementById('projectName').value.trim();
+      const tag = document.getElementById('tagline').value.trim();
+      const fromRun = document.getElementById('fromRunInput').value.trim();
+      const fromPhase = document.getElementById('fromPhaseInput').value.trim();
+
+      if (!problem && !fromRun) {
+        alert('Enter a business problem OR a resume folder path');
+        return;
+      }
+
+      if (realPollInterval) clearInterval(realPollInterval);
+      realPollInterval = null;
+
+      initPipeline();
+      showLogSection();
+      document.getElementById('deliverablesSection').classList.add('hidden');
+
+      AGENTS.forEach(a => updateAgent(a.key, 'pending'));
+
+      // Build command for display + review
+      let cmdParts = [`python ailazza.py`];
+      if (apiKey) cmdParts.push(`--api-key "${apiKey}"`);
+      if (projName) cmdParts.push(`--name "${projName}"`);
+      if (tag) cmdParts.push(`--tagline "${tag}"`);
+      if (fromRun) cmdParts.push(`--from-run "${fromRun}"`);
+      if (fromPhase) cmdParts.push(`--from-phase ${fromPhase}`);
+      if (problem) cmdParts.push(`"${problem}"`);
+      const realCmd = cmdParts.join(' ');
+
+      const cmdBox = document.getElementById('realCommandBox');
+      cmdBox.textContent = realCmd;
+      window.lastRealCommand = realCmd;
+
+      // Try to run for REAL via local server
+      try {
+        const resp = await fetch("/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            problem,
+            api_key: apiKey,
+            project_name: projName,
+            tagline: tag,
+            from_run: fromRun,
+            from_phase: fromPhase
+          })
+        });
+
+        if (!resp.ok) throw new Error("Server not responding");
+
+        addLog("▶ Connected to local server. Running real generation...");
+        updateAgent('analyst', 'running');
+        startStatusPolling();
+        return;
+      } catch (e) {
+        // Do NOT fall back to simulation automatically.
+        // User wants the real (online execution) mode driven by the server.
+        addLog("❌ Could not reach local server (/run)");
+        addLog("   Please start the server:   python server.py");
+        addLog("   Then open this page from:  http://localhost:8001/AI-Lazza.html");
+        addLog("   (Opening the .html file directly only runs fake simulation)");
+        return;
+      }
+
+      // No simulation fallback remains here.
+      // All logic above is for real execution mode.
+    }
+
+    function showDeliverables(basePath) {
+      const section = document.getElementById('deliverablesSection');
+      const grid = document.getElementById('deliverablesGrid');
+      section.classList.remove('hidden');
+
+      document.getElementById('runFolderInput').value = basePath;
+
+      const deliverables = [
+        { label: 'Functional Requirements Document', path: '01_requirements.md' },
+        { label: 'User Stories & Acceptance Criteria', path: '02_user_stories.md' },
+        { label: 'Application & Technical Architecture', path: '03_architecture.md' },
+        { label: 'Database Design / Data Models', path: '04_database.md' },
+        { label: 'Wireframes / UI Design', path: '05_wireframes.md' },
+        { label: 'Story-to-Spec Decomposition (SSD) / SPECS YAML', path: '06_specs.yaml' },
+        { label: 'API Specifications', path: '07_api_spec.md' },
+        { label: 'AI Coding Prompts', path: '08_ai_prompts/coding_prompts.md' },
+        { label: 'Functional Test Scripts (CSV)', path: '09_test_cases.csv' },
+        { label: 'Traceability Matrix (CSV)', path: '10_traceability.csv' },
+        { label: 'Code Quality Review Report', path: '11_code_quality_review.md' },
+        { label: 'Working Software (FastAPI + HTML)', path: 'app/' },
+      ];
+
+      grid.innerHTML = '';
+
+      deliverables.forEach(d => {
+        const card = document.createElement('div');
+        card.className = 'bg-zinc-900 border border-zinc-800 rounded-2xl p-5 hover:border-zinc-700';
+        card.innerHTML = `
+          <div class="text-sm font-medium mb-1">${d.label}</div>
+          <div class="text-xs text-emerald-400 font-mono mb-3">${d.path}</div>
+          <div class="flex gap-2">
+            <a href="${basePath}/${d.path}" target="_blank" 
+               class="text-xs px-3 py-1.5 rounded-lg bg-emerald-600 text-white inline-block hover:bg-emerald-500">View</a>
+            <button onclick="navigator.clipboard.writeText('${basePath}/${d.path}'); this.textContent='Copied!'"
+                    class="text-xs px-3 py-1.5 rounded-lg border border-zinc-700 hover:bg-zinc-950">Copy path</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function refreshLinks() {
+      const input = document.getElementById('runFolderInput').value.trim();
+      if (!input) return;
+      currentRunPath = input;
+      showDeliverables(input);
+    }
+
+    function loadRealDeliverables() {
+      const input = prompt('Enter generated run folder (e.g. generated/MyApp-20260701-1205):', currentRunPath || 'generated/');
+      if (!input) return;
+      currentRunPath = input;
+      document.getElementById('runPathDisplay').textContent = currentRunPath;
+      document.getElementById('runPathDisplay').classList.remove('hidden');
+      // Auto sync both deliverable path and review path
+      document.getElementById('runFolderInput').value = input;
+      document.getElementById('reviewRunPath').value = input;
+      document.getElementById('reviewPath').value = `${input}/app`;
+      syncReviewFolderSelect(input);
+      showDeliverables(input);
+    }
+
+    function copyCommand() {
+      const problem = document.getElementById('problemInput').value.trim() || 'Your business problem here';
+      const apiKey = document.getElementById('apiKey').value.trim();
+      const projName = document.getElementById('projectName').value.trim();
+      const tag = document.getElementById('tagline').value.trim();
+
+      let cmdParts = [`python ailazza.py`];
+      if (apiKey) cmdParts.push(`--api-key "${apiKey}"`);
+      if (projName) cmdParts.push(`--name "${projName}"`);
+      if (tag) cmdParts.push(`--tagline "${tag}"`);
+      cmdParts.push(`"${problem}"`);
+      const cmd = cmdParts.join(' ');
+
+      navigator.clipboard.writeText(cmd).then(() => {
+        alert('✅ Command copied! Paste and run it in your terminal/PowerShell.');
+      }).catch(() => {
+        prompt('Copy this command to run:', cmd);
+      });
+    }
+
+    function copyRealCommand() {
+      const box = document.getElementById('realCommandBox');
+      const cmd = box.textContent.trim();
+      if (!cmd || cmd.includes('Run the factory')) {
+        alert('Launch the factory first to generate the command.');
+        return;
+      }
+      navigator.clipboard.writeText(cmd).then(() => {
+        alert('✅ Real generation command copied!');
+      }).catch(() => {
+        prompt('Copy command:', cmd);
+      });
+    }
+
+    function copyReviewCommand() {
+      const runPath = document.getElementById('reviewRunPath').value.trim();
+      const path = document.getElementById('reviewPath').value.trim();
+      const target = runPath || path;
+      if (!target) {
+        alert('Pick or enter a generated folder (or app path) for review.');
+        return;
+      }
+      const cmd = `python ailazza.py --review-folder "${target}"`;
+      navigator.clipboard.writeText(cmd).then(() => {
+        alert('✅ Review command copied! Run it in terminal after generation.');
+      }).catch(() => {
+        prompt('Copy review command:', cmd);
+      });
+    }
+
+    // View the actual report file once review is complete
+    function resolveReviewReportPath() {
+      if (lastReviewReportPath) return lastReviewReportPath;
+      const reviewPath = document.getElementById('reviewPath').value.trim();
+      const runPath = document.getElementById('reviewRunPath').value.trim();
+      const base = runPath || reviewPath.replace(/[/\\]app[/\\]?$/, '');
+      if (!base) return '';
+      return `${base.replace(/[/\\]$/, '')}/11_code_quality_review.md`;
+    }
+
+    function viewReviewReport() {
+      const reportPath = resolveReviewReportPath();
+      if (!reportPath) {
+        alert('No review path set. Run the review first or pick a generated folder.');
+        return;
+      }
+      window.open(reportPath, '_blank');
+    }
+
+    async function runReviewViaServer() {
+      const path = document.getElementById('reviewRunPath').value.trim()
+        || document.getElementById('reviewPath').value.trim();
+      if (!path) {
+        alert('Pick or enter a generated folder (e.g. generated/MyApp-20260703-1104)');
+        return;
+      }
+
+      // Show the review log window
+      document.getElementById('reviewLogSection').classList.remove('hidden');
+      const reviewLogBox = document.getElementById('reviewLogBox');
+      reviewLogBox.innerHTML = '';
+      reviewLogBox.textContent = 'Starting code review...\n';
+      const btn = document.getElementById('viewReportBtn');
+      if (btn) btn.disabled = true;
+
+      try {
+        const resp = await fetch("/review", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ path })
+        });
+
+        if (!resp.ok) throw new Error("Failed to start review");
+
+        // Start polling review status
+        if (reviewPollInterval) clearInterval(reviewPollInterval);
+
+        reviewPollInterval = setInterval(async () => {
+          try {
+            const r = await fetch("/review-status");
+            const s = await r.json();
+
+            if (s.output) {
+              reviewLogBox.textContent = s.output;
+              reviewLogBox.scrollTop = reviewLogBox.scrollHeight;
+            }
+
+            if (!s.running) {
+              clearInterval(reviewPollInterval);
+              reviewPollInterval = null;
+              const btn = document.getElementById('viewReportBtn');
+              if (btn) btn.disabled = false;
+              if (s.report_path) {
+                lastReviewReportPath = s.report_path;
+              }
+              if (s.error) {
+                reviewLogBox.textContent += `\n\nERROR: ${s.error}`;
+              } else {
+                reviewLogBox.textContent += '\n\n✅ Review completed. Click "View Report" to open the markdown report.';
+                if (currentRunPath) showDeliverables(currentRunPath);
+              }
+            }
+          } catch (e) {
+            clearInterval(reviewPollInterval);
+            reviewPollInterval = null;
+            reviewLogBox.textContent += '\n\n[Error polling review status]';
+          }
+        }, 700);
+
+      } catch (e) {
+        reviewLogBox.textContent = 'Could not connect to server for review.\n' + e;
+        // Fallback to copy command
+        copyReviewCommand();
+      }
+    }
+
+    window.onload = async () => {
+      initPipeline();
+      await refreshRunList();
+      await resumeActiveRunIfAny();
+
+      try {
+        const r = await fetch('/status', { cache: 'no-store' });
+        if (r.ok) {
+          isRealExecution = true;
+          const banner = document.createElement('div');
+          banner.style.cssText = 'background:#052e16; color:#4ade80; padding:6px 14px; border-radius:6px; margin-bottom:10px; font-size:13px; font-weight:600;';
+          banner.textContent = '● ONLINE — connected to server (live pipeline + folder review)';
+          const container = document.querySelector('body > div');
+          if (container) container.insertBefore(banner, container.firstChild);
+        }
+      } catch (e) {
+        const banner = document.createElement('div');
+        banner.style.cssText = 'background:#451a03; color:#f59e0b; padding:6px 14px; border-radius:6px; margin-bottom:10px; font-size:13px;';
+        banner.textContent = '⚠ OFFLINE — run python server.py then open http://localhost:8001/AI-Lazza.html';
+        const container = document.querySelector('body > div');
+        if (container) container.insertBefore(banner, container.firstChild);
+      }
+    };
+  </script>
+</body>
+</html>
