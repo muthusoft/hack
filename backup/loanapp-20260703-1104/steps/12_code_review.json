@@ -1,0 +1,28 @@
+{
+  "step_id": "code_review",
+  "step_number": 12,
+  "label": "Code Quality Review",
+  "program": "factory/steps/12_code_review.py",
+  "status": "success",
+  "started_at": "2026-07-03T06:32:08.862631+00:00",
+  "finished_at": "2026-07-03T06:32:41.227989+00:00",
+  "duration_sec": 32.37,
+  "inputs": {
+    "run_dir": "C:/Users/GenAICHNSIRUSR67/Desktop/AIHack/generated/loanapp-20260703-1104",
+    "required_artifacts": [
+      "app/"
+    ],
+    "input_hashes": {}
+  },
+  "outputs": {
+    "primary": "11_code_quality_review.md",
+    "exists": true,
+    "type": "file",
+    "bytes": 14191,
+    "lines": 385,
+    "sha256": "sha256:057eabdd79a3bf2e2466bd078818b1f38dc921851f2a24a493a1890d17598062"
+  },
+  "validation": {},
+  "error": null,
+  "cli_echo": "python factory/steps/12_code_review.py --run-dir \"generated/loanapp-20260703-1104\""
+}

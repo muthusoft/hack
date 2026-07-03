@@ -1,0 +1,97 @@
+{
+  "run_id": "loanapp-20260703-1104",
+  "project_name": "loanapp",
+  "tagline": "Loan Document Validation",
+  "problem": "AI-Assisted Retail Banking Loan Document Validation & Processing Tracker\nBuild a lightweight retail banking application that helps loan officers collect, validate and track loan application documents before loan review.\n\nThe solution should help teams capture loan requests, identify missing documents, assign ownership, track status, generate reminders and produce readiness summaries.\n\nCase Study\nCustomer Rajesh Kumar applies for a Home Loan of \u20b950 Lakhs. During intake, only KYC and salary slips are received. Bank statements and address proof are pending. The loan officer tracks missing documents, sends reminders, validates submissions and marks the application as Ready for Review.\n\nSample User Stories\nAs a Loan Officer, I want to create a loan application so that I can track document collection progress.\nAs a Loan Officer, I want to identify missing documents automatically so that applications are complete before review.\nAs an Operations User, I want to assign applications to owners so that accountability is maintained.\nAs a Relationship Manager, I want AI-generated customer reminders so that customers can submit missing documents quickly.\nAs a Reviewer, I want an AI summary of document completeness so that I can decide whether the application is ready for review.",
+  "generated_at": "2026-07-03T06:32:41.227989+00:00",
+  "deliverables": [
+    {
+      "key": "requirements",
+      "label": "Functional Requirements Document",
+      "path": "01_requirements.md",
+      "weight": 12
+    },
+    {
+      "key": "stories",
+      "label": "User Stories & Acceptance Criteria",
+      "path": "02_user_stories.md",
+      "weight": 8
+    },
+    {
+      "key": "architecture",
+      "label": "Application & Technical Architecture",
+      "path": "03_architecture.md",
+      "weight": 10
+    },
+    {
+      "key": "database",
+      "label": "Database Design / Data Models",
+      "path": "04_database.md",
+      "weight": 10
+    },
+    {
+      "key": "wireframes",
+      "label": "Wireframes / UI Design",
+      "path": "05_wireframes.md",
+      "weight": 8
+    },
+    {
+      "key": "specs",
+      "label": "Story-to-Spec Decomposition (SSD) / SPECS YAML",
+      "path": "06_specs.yaml",
+      "weight": 10
+    },
+    {
+      "key": "api",
+      "label": "API Specifications",
+      "path": "07_api_spec.md",
+      "weight": 5
+    },
+    {
+      "key": "prompts",
+      "label": "AI Coding Prompts",
+      "path": "08_ai_prompts/coding_prompts.md",
+      "weight": 5
+    },
+    {
+      "key": "code",
+      "label": "Software Code & Working Application",
+      "path": "app/",
+      "weight": 20
+    },
+    {
+      "key": "tests",
+      "label": "Functional Test Scripts (CSV)",
+      "path": "09_test_cases.csv",
+      "weight": 7
+    },
+    {
+      "key": "traceability",
+      "label": "Traceability Matrix (CSV)",
+      "path": "10_traceability.csv",
+      "weight": 7
+    },
+    {
+      "key": "review",
+      "label": "Code Quality Review Agent Report",
+      "path": "11_code_quality_review.md",
+      "weight": 8
+    }
+  ],
+  "steps_completed": [
+    {
+      "id": "code_review",
+      "number": 12,
+      "status": "success",
+      "receipt": "steps/12_code_review.json",
+      "at": "2026-07-03T06:32:41.227989+00:00"
+    }
+  ],
+  "last_step": {
+    "id": "code_review",
+    "number": 12,
+    "status": "success",
+    "receipt": "steps/12_code_review.json",
+    "at": "2026-07-03T06:32:41.227989+00:00"
+  }
+}

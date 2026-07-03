@@ -1,0 +1,2559 @@
+domain: retail-loan-doc-tracker
+modules:
+  - name: application-intake
+    description: Create and maintain retail loan application records, capture applicant and loan details, generate unique reference numbers, and initialize workflow context for downstream processing.
+    epics: [EPIC-001]
+  - name: checklist-and-document-registration
+    description: Derive required document checklists from configurable business rules, register submitted documents, classify document types, preserve version history, and surface completeness status.
+    epics: [EPIC-002]
+  - name: validation-triage-and-assignment
+    description: Validate submitted documents, manage triage queues, prioritize cases, and assign or reassign ownership with full accountability history.
+    epics: [EPIC-003]
+  - name: workflow-tasks-and-status-tracking
+    description: Enforce controlled application status transitions, generate and manage follow-up tasks, track overdue work, and maintain operational status visibility.
+    epics: [EPIC-004]
+  - name: ai-assisted-communications-and-readiness
+    description: Generate AI-assisted customer reminder drafts and AI-assisted readiness summaries with mandatory human review before workflow-impacting actions.
+    epics: [EPIC-005]
+  - name: reporting-closure-and-governance
+    description: Provide operational reporting, readiness and workload visibility, waiver and exception handling, closure processing, auditability, traceability, and role-based access control.
+    epics: [EPIC-006]
+
+epics:
+  - id: EPIC-001
+    name: Application Intake
+    stories: [US-001]
+  - id: EPIC-002
+    name: Checklist Derivation and Document Registration
+    stories: [US-002, US-003, US-004]
+  - id: EPIC-003
+    name: Validation, Triage, and Ownership Assignment
+    stories: [US-005, US-006, US-007]
+  - id: EPIC-004
+    name: Workflow Control, Task Management, and Status Tracking
+    stories: [US-008, US-009]
+  - id: EPIC-005
+    name: AI-Assisted Reminder Drafting and Readiness Summarization
+    stories: [US-010, US-011]
+  - id: EPIC-006
+    name: Reporting, Closure, Exceptions, Audit, and Access Governance
+    stories: [US-012, US-013, US-014, US-015, US-016]
+
+business_rules:
+  - id: BR-001
+    rule: Each loan application shall have a unique system-generated application reference number at creation.
+  - id: BR-002
+    rule: The required document checklist shall be derived from configurable rules using loan product, employment type, and applicant profile attributes.
+  - id: BR-003
+    rule: Submitted documents shall be registered with metadata including document type, file name, source, received date, uploader, version, and validation status.
+  - id: BR-004
+    rule: Completeness shall be recalculated whenever a checklist-affecting event occurs, including document upload, validation update, waiver approval, expiry, or checklist regeneration.
+  - id: BR-005
+    rule: Documents may be marked only as Valid, Invalid, Pending Review, or Re-Submission Required during validation, and remarks are mandatory for all non-valid outcomes.
+  - id: BR-006
+    rule: Triage prioritization shall consider pending document count, application age, and SLA urgency according to configurable rules.
+  - id: BR-007
+    rule: Assignment and reassignment actions shall record assigner, assignee, role context, timestamp, and mandatory reassignment reason when ownership changes from one user to another.
+  - id: BR-008
+    rule: Application status changes shall be limited to configured allowed transitions and must be blocked when gating conditions are unmet.
+  - id: BR-009
+    rule: Missing, invalid, expired, pending-review, or resubmission-required documents shall create or update follow-up tasks with owner, due date, and priority.
+  - id: BR-010
+    rule: AI-generated customer reminder drafts shall summarize current pending items, submission guidance, and due dates, and must be user-reviewed before sending.
+  - id: BR-011
+    rule: AI-generated readiness summaries shall not directly change application status; a human user must explicitly review and confirm the summary before a status update is permitted.
+  - id: BR-012
+    rule: Reporting outputs shall support filtering by date range, branch, product, status, owner, and completeness state, and shall mask sensitive personal data where full detail is unnecessary.
+  - id: BR-013
+    rule: An application may be marked Ready for Review only when all mandatory documents are satisfied through valid receipt or approved waiver and all required validations are completed.
+  - id: BR-014
+    rule: Waived document requirements shall count as conditionally satisfied only when an authorized waiver with approver identity, reason, scope, and validity period is active.
+  - id: BR-015
+    rule: All create, update, validate, assign, reminder, AI generation, approval, status transition, waiver, and closure actions shall be recorded in an immutable audit trail with traceability references.
+  - id: BR-016
+    rule: Access to screens, records, and actions shall be enforced through role-based authorization and scoped visibility based on user role and permissions.
+  - id: BR-017
+    rule: Sensitive customer data included in AI prompts or summaries shall be minimized, and unnecessary personally identifiable information shall be excluded from prompt payloads.
+  - id: BR-018
+    rule: A document file upload shall not overwrite prior files for the same document type; each subsequent submission shall create a new versioned record.
+  - id: BR-019
+    rule: Unsupported file formats, missing mandatory metadata, or files exceeding configured size limits shall be rejected at registration time.
+  - id: BR-020
+    rule: Closure outcomes shall be restricted to configured values including Ready for Review, Cancelled by Customer, Rejected at Pre-Screen, and Incomplete-Closed, with mandatory reason and closure date.
+  - id: BR-021
+    rule: Checklist, workflow, reminder template, and prioritization configurations shall be maintainable through configuration data without requiring code changes for routine policy updates.
+  - id: BR-022
+    rule: Completeness indicators shall be displayed at both application level and checklist item or document category level using current resolved statuses.
+  - id: BR-023
+    rule: Expired or outdated documents shall not count as satisfied unless explicitly waived by an authorized approver.
+  - id: BR-024
+    rule: Customer reminders and internal overdue notifications may be generated manually or by scheduled processes, but all generated communications shall remain traceable to the triggering application context.
+  - id: BR-025
+    rule: Assignment, reminder generation, AI output approval, and closure actions shall be attributable to authenticated users and timestamped for end-to-end traceability.
+entities:
+  - name: Applicant
+    description: Master applicant/customer profile linked to one or more loan applications for intake, contact, and validation matching.
+    fields:
+      - name: applicant_id
+        type: integer
+        required: true
+        description: Surrogate primary key for applicant.
+        validation: Must be unique, positive integer, system-generated.
+      - name: full_name
+        type: string
+        required: true
+        description: Applicant full legal name as captured during intake.
+        validation: 1-200 characters; trimmed; cannot be blank.
+      - name: first_name
+        type: string
+        required: false
+        description: Applicant first name.
+        validation: 0-100 characters.
+      - name: last_name
+        type: string
+        required: false
+        description: Applicant last name.
+        validation: 0-100 characters.
+      - name: date_of_birth
+        type: datetime
+        required: false
+        description: Applicant date of birth.
+        validation: Must not be in the future.
+      - name: mobile_number
+        type: string
+        required: true
+        description: Primary mobile number for reminders and follow-up.
+        validation: Must match configured phone format; for India typically 10 digits.
+      - name: email_address
+        type: string
+        required: false
+        description: Applicant email address.
+        validation: Must be valid email format when provided; max 254 characters.
+      - name: customer_identifier
+        type: string
+        required: false
+        description: Existing bank CIF or customer identifier.
+        validation: 0-50 characters; unique if enforced by bank policy.
+      - name: residential_address_line1
+        type: string
+        required: true
+        description: Primary residential address line.
+        validation: 1-255 characters; cannot be blank.
+      - name: residential_address_line2
+        type: string
+        required: false
+        description: Secondary residential address line.
+        validation: 0-255 characters.
+      - name: city
+        type: string
+        required: true
+        description: City of residence.
+        validation: 1-100 characters.
+      - name: state
+        type: string
+        required: true
+        description: State of residence.
+        validation: 1-100 characters.
+      - name: postal_code
+        type: string
+        required: true
+        description: Postal or PIN code.
+        validation: Must match configured postal code format; for India typically 6 digits.
+      - name: country_code
+        type: string
+        required: true
+        description: ISO country code.
+        validation: Must be 2-3 uppercase characters; default IN.
+      - name: kyc_name_normalized
+        type: string
+        required: false
+        description: Normalized name used for fuzzy and exact KYC matching.
+        validation: 0-200 characters; system-derived where used.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Timestamp when applicant record was created.
+        validation: System-generated; immutable after insert.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Timestamp of latest update.
+        validation: System-maintained.
+
+  - name: LoanProduct
+    description: Reference catalog of supported retail loan products and product-level limits.
+    fields:
+      - name: loan_product_id
+        type: integer
+        required: true
+        description: Surrogate primary key for loan product.
+        validation: Must be unique, positive integer, system-generated.
+      - name: product_code
+        type: string
+        required: true
+        description: Unique business code for the product.
+        validation: 1-30 characters; uppercase recommended; unique.
+      - name: product_name
+        type: string
+        required: true
+        description: Display name of product such as Home Loan.
+        validation: 1-100 characters; unique within active products.
+      - name: description
+        type: string
+        required: false
+        description: Product description.
+        validation: 0-500 characters.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether product is active for new applications.
+        validation: Must be true or false.
+      - name: min_amount
+        type: decimal
+        required: true
+        description: Minimum allowed requested amount.
+        validation: Must be >= 0 and less than or equal to max_amount.
+      - name: max_amount
+        type: decimal
+        required: true
+        description: Maximum allowed requested amount.
+        validation: Must be > 0 and greater than or equal to min_amount.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last update timestamp.
+        validation: System-maintained.
+
+  - name: Branch
+    description: Organizational branch reference used for intake, ownership, filtering, and reporting.
+    fields:
+      - name: branch_id
+        type: integer
+        required: true
+        description: Surrogate primary key for branch.
+        validation: Must be unique, positive integer, system-generated.
+      - name: branch_code
+        type: string
+        required: true
+        description: Unique branch code.
+        validation: 1-20 characters; unique.
+      - name: branch_name
+        type: string
+        required: true
+        description: Branch display name.
+        validation: 1-150 characters.
+      - name: region_name
+        type: string
+        required: false
+        description: Region grouping for branch.
+        validation: 0-100 characters.
+      - name: city
+        type: string
+        required: false
+        description: Branch city.
+        validation: 0-100 characters.
+      - name: state
+        type: string
+        required: false
+        description: Branch state.
+        validation: 0-100 characters.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether branch is active.
+        validation: Must be true or false.
+
+  - name: User
+    description: Internal authenticated banking user participating in intake, validation, assignment, review, and administration.
+    fields:
+      - name: user_id
+        type: integer
+        required: true
+        description: Surrogate primary key for user.
+        validation: Must be unique, positive integer, system-generated.
+      - name: employee_code
+        type: string
+        required: true
+        description: Unique employee identifier.
+        validation: 1-50 characters; unique.
+      - name: full_name
+        type: string
+        required: true
+        description: Full display name of user.
+        validation: 1-150 characters.
+      - name: email
+        type: string
+        required: true
+        description: User email for login/contact.
+        validation: Must be valid email format; unique.
+      - name: branch_id
+        type: integer
+        required: false
+        description: Home branch reference.
+        validation: Must reference existing Branch when provided.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether user account is active.
+        validation: Must be true or false.
+      - name: last_login_at
+        type: datetime
+        required: false
+        description: Timestamp of last successful login.
+        validation: Must be system-maintained when present.
+      - name: created_at
+        type: datetime
+        required: true
+        description: User creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last update timestamp.
+        validation: System-maintained.
+
+  - name: Role
+    description: Reference definition of business access roles used in RBAC.
+    fields:
+      - name: role_id
+        type: integer
+        required: true
+        description: Surrogate primary key for role.
+        validation: Must be unique, positive integer, system-generated.
+      - name: role_code
+        type: string
+        required: true
+        description: Unique role code such as LOAN_OFFICER or REVIEWER.
+        validation: 1-50 characters; unique.
+      - name: role_name
+        type: string
+        required: true
+        description: Human-readable role name.
+        validation: 1-100 characters.
+      - name: description
+        type: string
+        required: false
+        description: Role description.
+        validation: 0-500 characters.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether role is active.
+        validation: Must be true or false.
+
+  - name: UserRoleAssignment
+    description: Mapping of users to one or more business roles with effective dates.
+    fields:
+      - name: user_role_id
+        type: integer
+        required: true
+        description: Surrogate primary key for user-role assignment.
+        validation: Must be unique, positive integer, system-generated.
+      - name: user_id
+        type: integer
+        required: true
+        description: Reference to assigned user.
+        validation: Must reference existing User.
+      - name: role_id
+        type: integer
+        required: true
+        description: Reference to assigned role.
+        validation: Must reference existing Role.
+      - name: effective_from
+        type: datetime
+        required: true
+        description: Start datetime of role assignment.
+        validation: Must be less than or equal to effective_to when effective_to is present.
+      - name: effective_to
+        type: datetime
+        required: false
+        description: End datetime of role assignment.
+        validation: Must be greater than or equal to effective_from when provided.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether assignment is currently active.
+        validation: Must be true or false.
+      - name: assigned_by_user_id
+        type: integer
+        required: false
+        description: User who granted the role assignment.
+        validation: Must reference existing User when provided.
+
+  - name: LoanApplication
+    description: Central retail loan application record tracked from intake through readiness and closure.
+    fields:
+      - name: application_id
+        type: integer
+        required: true
+        description: Surrogate primary key for application.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_ref_no
+        type: string
+        required: true
+        description: Unique business reference number for the application.
+        validation: Must be unique, system-generated, non-null after create.
+      - name: applicant_id
+        type: integer
+        required: true
+        description: Reference to applicant profile.
+        validation: Must reference existing Applicant.
+      - name: loan_product_id
+        type: integer
+        required: true
+        description: Selected retail loan product.
+        validation: Must reference existing LoanProduct.
+      - name: employment_type_code
+        type: enum
+        required: true
+        description: Applicant employment type such as Salaried or Self-Employed.
+        validation: Must be one of configured employment type codes.
+      - name: branch_id
+        type: integer
+        required: true
+        description: Originating branch.
+        validation: Must reference existing Branch.
+      - name: requested_amount
+        type: decimal
+        required: true
+        description: Requested loan amount.
+        validation: Must be > 0 and within product/configured retail lending limits.
+      - name: currency_code
+        type: string
+        required: true
+        description: Application currency code.
+        validation: Must be valid configured currency; default INR.
+      - name: intake_date
+        type: datetime
+        required: true
+        description: Date/time of application intake.
+        validation: Must not be in the future beyond configured tolerance.
+      - name: current_status_code
+        type: enum
+        required: true
+        description: Current workflow status of application.
+        validation: Must be one of configured statuses.
+      - name: current_owner_user_id
+        type: integer
+        required: false
+        description: Current primary operational owner.
+        validation: Must reference existing User when provided.
+      - name: current_rm_user_id
+        type: integer
+        required: false
+        description: Current relationship manager.
+        validation: Must reference existing User when provided.
+      - name: completeness_percent
+        type: decimal
+        required: true
+        description: Calculated completeness percentage for required documents.
+        validation: Must be between 0 and 100 inclusive.
+      - name: pending_document_count
+        type: integer
+        required: true
+        description: Count of unresolved required document items.
+        validation: Must be >= 0.
+      - name: ready_for_review_flag
+        type: boolean
+        required: true
+        description: Indicates whether the application is confirmed ready for review.
+        validation: Must be true or false; only true when gating conditions are met.
+      - name: closure_outcome_code
+        type: enum
+        required: false
+        description: Final closure outcome if application is closed.
+        validation: Must be one of configured closure outcomes when provided.
+      - name: closure_reason
+        type: string
+        required: false
+        description: Mandatory reason for closure or terminal outcome.
+        validation: Required for closure-related outcomes; 1-1000 characters when present.
+      - name: closure_date
+        type: datetime
+        required: false
+        description: Date/time of closure.
+        validation: Required when closure_outcome_code is set; cannot be earlier than intake_date.
+      - name: created_by_user_id
+        type: integer
+        required: true
+        description: User who created the application.
+        validation: Must reference existing User.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Timestamp when application was created.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Timestamp of latest application update.
+        validation: System-maintained.
+
+  - name: DocumentType
+    description: Reference catalog of supported document categories and file policies.
+    fields:
+      - name: document_type_id
+        type: integer
+        required: true
+        description: Surrogate primary key for document type.
+        validation: Must be unique, positive integer, system-generated.
+      - name: document_type_code
+        type: string
+        required: true
+        description: Unique code for document type.
+        validation: 1-50 characters; unique.
+      - name: document_type_name
+        type: string
+        required: true
+        description: Human-readable name such as KYC or Bank Statements.
+        validation: 1-100 characters.
+      - name: document_category_code
+        type: string
+        required: true
+        description: Higher-level grouping/category for reporting and UI.
+        validation: 1-50 characters.
+      - name: description
+        type: string
+        required: false
+        description: Description of acceptable document type usage.
+        validation: 0-500 characters.
+      - name: allowed_file_formats
+        type: string
+        required: true
+        description: Allowed file formats list or serialized config.
+        validation: Must contain one or more supported extensions or MIME types.
+      - name: max_file_size_mb
+        type: decimal
+        required: true
+        description: Maximum allowed upload size for this document type.
+        validation: Must be > 0.
+      - name: multiple_files_allowed_flag
+        type: boolean
+        required: true
+        description: Indicates whether multiple files can satisfy this type.
+        validation: Must be true or false.
+      - name: expiry_applicable_flag
+        type: boolean
+        required: true
+        description: Indicates whether expiry tracking applies.
+        validation: Must be true or false.
+      - name: recency_required_days
+        type: integer
+        required: false
+        description: Maximum age in days for recency-sensitive documents.
+        validation: Must be >= 0 when provided.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether document type is active.
+        validation: Must be true or false.
+
+  - name: ApplicationChecklistRule
+    description: Configurable rule defining required document types for application profiles.
+    fields:
+      - name: checklist_rule_id
+        type: integer
+        required: true
+        description: Surrogate primary key for checklist rule.
+        validation: Must be unique, positive integer, system-generated.
+      - name: loan_product_id
+        type: integer
+        required: true
+        description: Product to which rule applies.
+        validation: Must reference existing LoanProduct.
+      - name: employment_type_code
+        type: enum
+        required: true
+        description: Employment type condition for the rule.
+        validation: Must be one of configured employment type codes.
+      - name: applicant_profile_code
+        type: string
+        required: false
+        description: Optional applicant profile discriminator.
+        validation: 0-50 characters.
+      - name: document_type_id
+        type: integer
+        required: true
+        description: Required document type under the rule.
+        validation: Must reference existing DocumentType.
+      - name: mandatory_flag
+        type: boolean
+        required: true
+        description: Indicates whether document is mandatory.
+        validation: Must be true or false.
+      - name: min_required_count
+        type: integer
+        required: true
+        description: Minimum number of valid submissions required.
+        validation: Must be >= 0.
+      - name: valid_from
+        type: datetime
+        required: true
+        description: Rule effective start datetime.
+        validation: Must be less than or equal to valid_to when valid_to is present.
+      - name: valid_to
+        type: datetime
+        required: false
+        description: Rule effective end datetime.
+        validation: Must be greater than or equal to valid_from when provided.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether rule is active.
+        validation: Must be true or false.
+      - name: rule_priority
+        type: integer
+        required: true
+        description: Evaluation priority for overlapping rules.
+        validation: Must be >= 0.
+      - name: rule_expression_json
+        type: string
+        required: false
+        description: Serialized conditional criteria for advanced derivation logic.
+        validation: Must be valid JSON when provided.
+      - name: created_by_user_id
+        type: integer
+        required: true
+        description: User who created the rule.
+        validation: Must reference existing User.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Rule creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Rule last update timestamp.
+        validation: System-maintained.
+
+  - name: ApplicationChecklistItem
+    description: Application-specific derived checklist requirement used for completeness tracking.
+    fields:
+      - name: application_checklist_item_id
+        type: integer
+        required: true
+        description: Surrogate primary key for checklist item.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: document_type_id
+        type: integer
+        required: true
+        description: Required document type.
+        validation: Must reference existing DocumentType.
+      - name: derived_from_rule_id
+        type: integer
+        required: false
+        description: Source checklist rule used to derive item.
+        validation: Must reference existing ApplicationChecklistRule when provided.
+      - name: requirement_status_code
+        type: enum
+        required: true
+        description: Current operational requirement status.
+        validation: Must be one of Pending, Received, Valid, Invalid, Waived, Not Required, Partial, Pending Review.
+      - name: mandatory_flag
+        type: boolean
+        required: true
+        description: Indicates whether requirement is mandatory.
+        validation: Must be true or false.
+      - name: required_count
+        type: integer
+        required: true
+        description: Number of documents required to satisfy item.
+        validation: Must be >= 0.
+      - name: received_count
+        type: integer
+        required: true
+        description: Number of received submissions counted for item.
+        validation: Must be >= 0.
+      - name: valid_count
+        type: integer
+        required: true
+        description: Number of valid submissions counted for item.
+        validation: Must be >= 0 and less than or equal to received_count.
+      - name: waived_count
+        type: integer
+        required: true
+        description: Number of approved waivers applied to item.
+        validation: Must be >= 0.
+      - name: latest_due_date
+        type: datetime
+        required: false
+        description: Latest due date associated with outstanding item.
+        validation: Must be a valid date/time when provided.
+      - name: satisfied_flag
+        type: boolean
+        required: true
+        description: Indicates whether requirement is currently satisfied or conditionally satisfied.
+        validation: Must be true or false.
+      - name: waiver_applicable_flag
+        type: boolean
+        required: true
+        description: Indicates whether waiver may be allowed for this item.
+        validation: Must be true or false.
+      - name: notes
+        type: string
+        required: false
+        description: Operational notes regarding requirement.
+        validation: 0-1000 characters.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Checklist item creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last checklist item update timestamp.
+        validation: System-maintained.
+
+  - name: DocumentSubmission
+    description: Registered submission event for a document type against an application and checklist item.
+    fields:
+      - name: document_submission_id
+        type: integer
+        required: true
+        description: Surrogate primary key for document submission.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: application_checklist_item_id
+        type: integer
+        required: true
+        description: Linked checklist item satisfied or attempted by this submission.
+        validation: Must reference existing ApplicationChecklistItem.
+      - name: document_type_id
+        type: integer
+        required: true
+        description: Submitted document type.
+        validation: Must reference existing DocumentType.
+      - name: submission_source_code
+        type: enum
+        required: true
+        description: Source of submission such as Customer, Branch Scan, Email, Portal, Physical Scan.
+        validation: Must be one of configured submission source codes.
+      - name: submitted_by_user_id
+        type: integer
+        required: true
+        description: Internal user who registered the submission.
+        validation: Must reference existing User.
+      - name: received_date
+        type: datetime
+        required: true
+        description: Date/time document was received by bank.
+        validation: Must not be in the future beyond configured tolerance.
+      - name: classification_method_code
+        type: enum
+        required: true
+        description: Whether document type classification was manual, auto-classified, or confirmed.
+        validation: Must be one of configured classification method codes.
+      - name: classification_confidence
+        type: decimal
+        required: false
+        description: Confidence score for automated classification.
+        validation: Must be between 0 and 1 inclusive when provided.
+      - name: current_validation_status_code
+        type: enum
+        required: true
+        description: Current surfaced validation status for submission.
+        validation: Must be one of Valid, Invalid, Pending Review, Re-Submission Required, Not Validated.
+      - name: current_version_no
+        type: integer
+        required: true
+        description: Latest file version number for this submission.
+        validation: Must be >= 1.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether submission is active/currently relevant.
+        validation: Must be true or false.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Submission creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last submission update timestamp.
+        validation: System-maintained.
+
+  - name: DocumentFileVersion
+    description: Individual uploaded file version tied to a document submission, preserving full version history.
+    fields:
+      - name: document_file_version_id
+        type: integer
+        required: true
+        description: Surrogate primary key for file version.
+        validation: Must be unique, positive integer, system-generated.
+      - name: document_submission_id
+        type: integer
+        required: true
+        description: Parent document submission reference.
+        validation: Must reference existing DocumentSubmission.
+      - name: version_no
+        type: integer
+        required: true
+        description: Sequential version number within submission.
+        validation: Must be >= 1 and unique per document_submission_id.
+      - name: original_file_name
+        type: string
+        required: true
+        description: Original uploaded file name.
+        validation: 1-255 characters.
+      - name: stored_file_name
+        type: string
+        required: true
+        description: Internal stored file name or object key.
+        validation: 1-255 characters; unique within storage scope.
+      - name: file_path_or_uri
+        type: string
+        required: true
+        description: Physical or logical storage path/URI.
+        validation: 1-1000 characters.
+      - name: mime_type
+        type: string
+        required: true
+        description: MIME type of uploaded file.
+        validation: Must be in allowed content types for associated document type.
+      - name: file_extension
+        type: string
+        required: true
+        description: File extension of uploaded content.
+        validation: Must be in allowed configured extensions.
+      - name: file_size_bytes
+        type: integer
+        required: true
+        description: Size of uploaded file in bytes.
+        validation: Must be > 0 and within configured max file size.
+      - name: checksum_hash
+        type: string
+        required: true
+        description: Hash checksum for file integrity and deduplication checks.
+        validation: 1-255 characters.
+      - name: uploaded_by_user_id
+        type: integer
+        required: true
+        description: User who uploaded the file version.
+        validation: Must reference existing User.
+      - name: uploaded_at
+        type: datetime
+        required: true
+        description: Upload timestamp.
+        validation: System-generated.
+      - name: document_date
+        type: datetime
+        required: false
+        description: Date appearing on the document where relevant for recency checks.
+        validation: Must not be in the future when provided unless policy allows.
+      - name: expiry_date
+        type: datetime
+        required: false
+        description: Expiry date if applicable for identity or time-bound documents.
+        validation: Must be greater than or equal to document_date when both provided.
+      - name: is_latest_flag
+        type: boolean
+        required: true
+        description: Indicates whether this is the latest version for the submission.
+        validation: Must be true for only one version per document_submission_id.
+
+  - name: DocumentValidation
+    description: Validation decision record for a submitted document file or submission.
+    fields:
+      - name: document_validation_id
+        type: integer
+        required: true
+        description: Surrogate primary key for validation action.
+        validation: Must be unique, positive integer, system-generated.
+      - name: document_submission_id
+        type: integer
+        required: true
+        description: Parent submission reference.
+        validation: Must reference existing DocumentSubmission.
+      - name: document_file_version_id
+        type: integer
+        required: true
+        description: File version reviewed in this validation.
+        validation: Must reference existing DocumentFileVersion.
+      - name: validated_by_user_id
+        type: integer
+        required: true
+        description: Authorized user who performed validation.
+        validation: Must reference existing User with proper validation permission.
+      - name: validation_status_code
+        type: enum
+        required: true
+        description: Overall validation outcome.
+        validation: Must be one of Valid, Invalid, Pending Review, Re-Submission Required.
+      - name: legibility_result_code
+        type: enum
+        required: false
+        description: Legibility assessment result.
+        validation: Must be one of Pass, Fail, Not Applicable, Not Assessed when provided.
+      - name: recency_result_code
+        type: enum
+        required: false
+        description: Recency assessment result.
+        validation: Must be one of Pass, Fail, Not Applicable, Not Assessed when provided.
+      - name: name_match_result_code
+        type: enum
+        required: false
+        description: Applicant name match result.
+        validation: Must be one of Pass, Fail, Partial, Not Applicable, Not Assessed when provided.
+      - name: mandatory_fields_result_code
+        type: enum
+        required: false
+        description: Mandatory field presence result.
+        validation: Must be one of Pass, Fail, Not Applicable, Not Assessed when provided.
+      - name: format_result_code
+        type: enum
+        required: false
+        description: File format/content compliance result.
+        validation: Must be one of Pass, Fail, Not Applicable, Not Assessed when provided.
+      - name: remarks
+        type: string
+        required: false
+        description: Validator remarks and rationale.
+        validation: Required when validation_status_code is not Valid; 1-2000 characters when present.
+      - name: validated_at
+        type: datetime
+        required: true
+        description: Validation timestamp.
+        validation: System-generated or captured at save time.
+      - name: is_latest_flag
+        type: boolean
+        required: true
+        description: Indicates whether this is the latest validation for the submission/file context.
+        validation: Must be true for only one current validation within active submission scope.
+
+  - name: ValidationRuleResult
+    description: Criterion-level validation results associated with a document validation action.
+    fields:
+      - name: validation_rule_result_id
+        type: integer
+        required: true
+        description: Surrogate primary key for criterion result.
+        validation: Must be unique, positive integer, system-generated.
+      - name: document_validation_id
+        type: integer
+        required: true
+        description: Parent validation action reference.
+        validation: Must reference existing DocumentValidation.
+      - name: rule_code
+        type: string
+        required: true
+        description: Code of validation rule evaluated.
+        validation: 1-50 characters.
+      - name: rule_name
+        type: string
+        required: true
+        description: Human-readable validation rule name.
+        validation: 1-150 characters.
+      - name: result_code
+        type: enum
+        required: true
+        description: Outcome of criterion evaluation.
+        validation: Must be one of Pass, Fail, Warning, Not Applicable.
+      - name: result_message
+        type: string
+        required: false
+        description: Detailed message describing criterion outcome.
+        validation: 0-1000 characters.
+      - name: severity_code
+        type: enum
+        required: false
+        description: Severity level of criterion result.
+        validation: Must be one of Info, Warning, Error, Critical when provided.
+      - name: measured_value
+        type: string
+        required: false
+        description: Actual measured or observed value.
+        validation: 0-255 characters.
+      - name: expected_value
+        type: string
+        required: false
+        description: Expected threshold or comparison value.
+        validation: 0-255 characters.
+
+  - name: ApplicationAssignmentHistory
+    description: Historical record of assignment and reassignment actions for application ownership.
+    fields:
+      - name: application_assignment_id
+        type: integer
+        required: true
+        description: Surrogate primary key for assignment event.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: assigned_role_code
+        type: enum
+        required: true
+        description: Assignment role context such as PRIMARY_OWNER, RM, REVIEWER.
+        validation: Must be one of configured assignment role codes.
+      - name: assigned_to_user_id
+        type: integer
+        required: true
+        description: User assigned to the application.
+        validation: Must reference existing User.
+      - name: assigned_by_user_id
+        type: integer
+        required: true
+        description: User who made the assignment.
+        validation: Must reference existing User.
+      - name: assignment_timestamp
+        type: datetime
+        required: true
+        description: Timestamp of assignment action.
+        validation: System-generated or captured at save time.
+      - name: assignment_reason
+        type: string
+        required: false
+        description: Reason for assignment or reassignment.
+        validation: Required for reassignment; 1-1000 characters when present.
+      - name: reassignment_flag
+        type: boolean
+        required: true
+        description: Indicates whether the event is a reassignment.
+        validation: Must be true or false.
+      - name: effective_from
+        type: datetime
+        required: true
+        description: Effective start datetime of assignment.
+        validation: Must be less than or equal to effective_to when effective_to is present.
+      - name: effective_to
+        type: datetime
+        required: false
+        description: Effective end datetime of assignment.
+        validation: Must be greater than or equal to effective_from when provided.
+      - name: is_current_flag
+        type: boolean
+        required: true
+        description: Indicates whether this assignment is the current one for the given role context.
+        validation: Only one current assignment per application and assigned_role_code.
+
+  - name: ApplicationStatusHistory
+    description: Immutable history of workflow status changes for each application.
+    fields:
+      - name: application_status_history_id
+        type: integer
+        required: true
+        description: Surrogate primary key for status change event.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: from_status_code
+        type: enum
+        required: false
+        description: Prior workflow status.
+        validation: Must be one of configured statuses when provided; null allowed for initial creation event.
+      - name: to_status_code
+        type: enum
+        required: true
+        description: New workflow status after change.
+        validation: Must be one of configured statuses and allowed by transition rule.
+      - name: changed_by_user_id
+        type: integer
+        required: true
+        description: User who performed the status change.
+        validation: Must reference existing User with permission for target transition.
+      - name: change_reason
+        type: string
+        required: false
+        description: Reason for status transition.
+        validation: Required for configured transitions such as cancellation or closure; 1-1000 characters when present.
+      - name: change_timestamp
+        type: datetime
+        required: true
+        description: Timestamp of status change.
+        validation: System-generated or captured at save time.
+      - name: ai_assisted_flag
+        type: boolean
+        required: true
+        description: Indicates whether AI output informed this transition.
+        validation: Must be true or false.
+      - name: ai_output_id
+        type: integer
+        required: false
+        description: Linked AI output reviewed as part of this status action.
+        validation: Must reference existing AIOutput when provided.
+
+  - name: StatusTransitionRule
+    description: Configurable rule set controlling allowed workflow status transitions and gating conditions.
+    fields:
+      - name: status_transition_rule_id
+        type: integer
+        required: true
+        description: Surrogate primary key for transition rule.
+        validation: Must be unique, positive integer, system-generated.
+      - name: from_status_code
+        type: enum
+        required: true
+        description: Source workflow status.
+        validation: Must be one of configured statuses.
+      - name: to_status_code
+        type: enum
+        required: true
+        description: Target workflow status.
+        validation: Must be one of configured statuses and differ from from_status_code.
+      - name: allowed_role_code
+        type: enum
+        required: true
+        description: Role permitted to perform transition.
+        validation: Must be one of configured role codes.
+      - name: condition_expression_json
+        type: string
+        required: false
+        description: Serialized expression defining additional gating conditions.
+        validation: Must be valid JSON when provided.
+      - name: requires_all_mandatory_docs_flag
+        type: boolean
+        required: true
+        description: Indicates whether all mandatory docs must be satisfied before transition.
+        validation: Must be true or false.
+      - name: requires_all_validations_complete_flag
+        type: boolean
+        required: true
+        description: Indicates whether all required validations must be complete before transition.
+        validation: Must be true or false.
+      - name: requires_human_ai_review_flag
+        type: boolean
+        required: true
+        description: Indicates whether human review of AI output is required before transition.
+        validation: Must be true or false.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether transition rule is active.
+        validation: Must be true or false.
+
+  - name: FollowUpTask
+    description: Actionable operational task for missing, invalid, pending, expired, or resubmission-required documents.
+    fields:
+      - name: task_id
+        type: integer
+        required: true
+        description: Surrogate primary key for task.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: application_checklist_item_id
+        type: integer
+        required: true
+        description: Linked checklist item driving the task.
+        validation: Must reference existing ApplicationChecklistItem.
+      - name: document_submission_id
+        type: integer
+        required: false
+        description: Specific submission linked to task where applicable.
+        validation: Must reference existing DocumentSubmission when provided.
+      - name: task_type_code
+        type: enum
+        required: true
+        description: Task type such as Missing Document, Invalid Document, Validation Pending, Reminder Follow-Up.
+        validation: Must be one of configured task type codes.
+      - name: task_status_code
+        type: enum
+        required: true
+        description: Current task state.
+        validation: Must be one of Open, In Progress, Resolved, Closed, Overdue.
+      - name: priority_code
+        type: enum
+        required: true
+        description: Operational priority of task.
+        validation: Must be one of High, Medium, Low or configured equivalents.
+      - name: owner_user_id
+        type: integer
+        required: false
+        description: Current task owner.
+        validation: Must reference existing User when provided.
+      - name: due_date
+        type: datetime
+        required: false
+        description: Due date/time for task completion.
+        validation: Must be valid date/time when provided.
+      - name: created_by_system_flag
+        type: boolean
+        required: true
+        description: Indicates whether task was system-generated.
+        validation: Must be true or false.
+      - name: task_description
+        type: string
+        required: true
+        description: Human-readable task description.
+        validation: 1-1000 characters.
+      - name: resolution_notes
+        type: string
+        required: false
+        description: Notes captured when task is resolved or closed.
+        validation: 0-2000 characters.
+      - name: resolved_at
+        type: datetime
+        required: false
+        description: Resolution timestamp.
+        validation: Required when task_status_code is Resolved or Closed.
+      - name: resolved_by_user_id
+        type: integer
+        required: false
+        description: User who resolved the task.
+        validation: Must reference existing User when provided; required if resolved_at is set.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Task creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last task update timestamp.
+        validation: System-maintained.
+
+  - name: CustomerReminder
+    description: Reminder draft and communication tracking record for customer follow-up on pending documents.
+    fields:
+      - name: reminder_id
+        type: integer
+        required: true
+        description: Surrogate primary key for reminder.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: task_id
+        type: integer
+        required: false
+        description: Optional driving task reference.
+        validation: Must reference existing FollowUpTask when provided.
+      - name: reminder_channel_code
+        type: enum
+        required: true
+        description: Reminder channel such as Email, SMS, Call Note, Letter.
+        validation: Must be one of configured reminder channel codes.
+      - name: recipient_name
+        type: string
+        required: true
+        description: Intended recipient name.
+        validation: 1-200 characters.
+      - name: recipient_contact
+        type: string
+        required: true
+        description: Destination email, phone number, or contact endpoint.
+        validation: Must match configured channel format rules.
+      - name: reminder_subject
+        type: string
+        required: false
+        description: Subject line for reminder where applicable.
+        validation: 0-255 characters.
+      - name: reminder_body
+        type: string
+        required: true
+        description: Drafted or final reminder content.
+        validation: 1-5000 characters.
+      - name: draft_generated_by_ai_flag
+        type: boolean
+        required: true
+        description: Indicates whether reminder draft was AI-generated.
+        validation: Must be true or false.
+      - name: ai_output_id
+        type: integer
+        required: false
+        description: Linked AI artifact used to generate draft.
+        validation: Must reference existing AIOutput when provided.
+      - name: reviewed_by_user_id
+        type: integer
+        required: false
+        description: User who reviewed or edited reminder before send.
+        validation: Must reference existing User when provided.
+      - name: sent_by_user_id
+        type: integer
+        required: false
+        description: User who initiated send or marked as sent.
+        validation: Must reference existing User when provided.
+      - name: sent_at
+        type: datetime
+        required: false
+        description: Timestamp when reminder was sent or recorded as sent.
+        validation: Required when reminder status indicates sent.
+      - name: reminder_status_code
+        type: enum
+        required: true
+        description: Current reminder lifecycle status.
+        validation: Must be one of Draft, Reviewed, Sent, Failed, Cancelled.
+      - name: due_date
+        type: datetime
+        required: false
+        description: Requested customer submission due date included in message.
+        validation: Must be valid date/time when provided.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Reminder creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last reminder update timestamp.
+        validation: System-maintained.
+
+  - name: DocumentWaiver
+    description: Authorized exception or waiver for a required checklist item, allowing conditional satisfaction.
+    fields:
+      - name: waiver_id
+        type: integer
+        required: true
+        description: Surrogate primary key for waiver.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: application_checklist_item_id
+        type: integer
+        required: true
+        description: Checklist item being waived.
+        validation: Must reference existing ApplicationChecklistItem.
+      - name: document_type_id
+        type: integer
+        required: true
+        description: Document type associated with waiver.
+        validation: Must reference existing DocumentType.
+      - name: waiver_reason
+        type: string
+        required: true
+        description: Business justification for waiver.
+        validation: 1-2000 characters.
+      - name: approver_user_id
+        type: integer
+        required: true
+        description: Authorized approver granting waiver.
+        validation: Must reference existing User with waiver approval permission.
+      - name: approved_at
+        type: datetime
+        required: true
+        description: Waiver approval timestamp.
+        validation: Cannot be earlier than application creation.
+      - name: validity_start
+        type: datetime
+        required: true
+        description: Start of waiver validity period.
+        validation: Must be less than or equal to validity_end.
+      - name: validity_end
+        type: datetime
+        required: true
+        description: End of waiver validity period.
+        validation: Must be greater than or equal to validity_start.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether waiver is currently active.
+        validation: Must be true or false.
+      - name: scope_notes
+        type: string
+        required: false
+        description: Additional notes limiting waiver scope or conditions.
+        validation: 0-1000 characters.
+      - name: created_by_user_id
+        type: integer
+        required: true
+        description: User who initiated waiver record.
+        validation: Must reference existing User.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Waiver creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last waiver update timestamp.
+        validation: System-maintained.
+
+  - name: AIOutput
+    description: Logged AI-generated artifact for reminder drafting or readiness summarization, including approval metadata.
+    fields:
+      - name: ai_output_id
+        type: integer
+        required: true
+        description: Surrogate primary key for AI output artifact.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: true
+        description: Parent application reference.
+        validation: Must reference existing LoanApplication.
+      - name: output_type_code
+        type: enum
+        required: true
+        description: Type of AI output such as REMINDER_DRAFT or READINESS_SUMMARY.
+        validation: Must be one of configured AI output types.
+      - name: prompt_template_code
+        type: string
+        required: false
+        description: Identifier of prompt template used.
+        validation: 0-100 characters.
+      - name: model_name
+        type: string
+        required: true
+        description: Model identifier returned by LiteLLM/provider.
+        validation: 1-150 characters.
+      - name: prompt_payload_redacted
+        type: string
+        required: true
+        description: Redacted prompt payload logged for traceability.
+        validation: 1-10000 characters; must exclude unnecessary PII.
+      - name: output_text
+        type: string
+        required: true
+        description: Generated AI output text.
+        validation: 1-10000 characters.
+      - name: generated_at
+        type: datetime
+        required: true
+        description: Timestamp when output was generated.
+        validation: System-generated.
+      - name: generated_by_user_id
+        type: integer
+        required: true
+        description: User who requested AI generation.
+        validation: Must reference existing User.
+      - name: human_review_required_flag
+        type: boolean
+        required: true
+        description: Indicates whether explicit human review is required before use.
+        validation: Must be true or false.
+      - name: reviewed_by_user_id
+        type: integer
+        required: false
+        description: User who reviewed the AI output.
+        validation: Must reference existing User when provided.
+      - name: reviewed_at
+        type: datetime
+        required: false
+        description: Timestamp of human review.
+        validation: Required when review_status_code is Approved or Rejected.
+      - name: review_status_code
+        type: enum
+        required: true
+        description: Human review decision status.
+        validation: Must be one of Pending Review, Approved, Rejected, Superseded.
+      - name: approval_notes
+        type: string
+        required: false
+        description: Reviewer notes regarding acceptance or rejection.
+        validation: 0-2000 characters.
+
+  - name: ReminderTemplate
+    description: Configurable reminder template metadata and default text used for communication drafting.
+    fields:
+      - name: reminder_template_id
+        type: integer
+        required: true
+        description: Surrogate primary key for reminder template.
+        validation: Must be unique, positive integer, system-generated.
+      - name: template_code
+        type: string
+        required: true
+        description: Unique code for template.
+        validation: 1-50 characters; unique.
+      - name: template_name
+        type: string
+        required: true
+        description: Human-readable template name.
+        validation: 1-150 characters.
+      - name: reminder_channel_code
+        type: enum
+        required: true
+        description: Channel for which template applies.
+        validation: Must be one of configured reminder channel codes.
+      - name: subject_template
+        type: string
+        required: false
+        description: Subject template text for supported channels.
+        validation: 0-500 characters.
+      - name: body_template
+        type: string
+        required: true
+        description: Default body template with placeholders.
+        validation: 1-5000 characters.
+      - name: tone_code
+        type: enum
+        required: false
+        description: Desired communication tone such as Professional or Gentle Reminder.
+        validation: Must be one of configured tone codes when provided.
+      - name: active_flag
+        type: boolean
+        required: true
+        description: Indicates whether template is active.
+        validation: Must be true or false.
+      - name: created_by_user_id
+        type: integer
+        required: true
+        description: User who created the template.
+        validation: Must reference existing User.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Creation timestamp.
+        validation: System-generated.
+      - name: updated_at
+        type: datetime
+        required: true
+        description: Last update timestamp.
+        validation: System-maintained.
+
+  - name: AuditEvent
+    description: Immutable audit and traceability record for create, update, validation, assignment, reminder, AI, workflow, waiver, and closure actions.
+    fields:
+      - name: audit_event_id
+        type: integer
+        required: true
+        description: Surrogate primary key for audit event.
+        validation: Must be unique, positive integer, system-generated.
+      - name: application_id
+        type: integer
+        required: false
+        description: Related application reference when event is application-scoped.
+        validation: Must reference existing LoanApplication when provided.
+      - name: entity_name
+        type: string
+        required: true
+        description: Name of entity affected by the audited action.
+        validation: 1-100 characters.
+      - name: entity_id
+        type: integer
+        required: false
+        description: Identifier of affected entity record.
+        validation: Must be positive integer when provided.
+      - name: event_type_code
+        type: enum
+        required: true
+        description: Event type such as CREATE, UPDATE, DELETE, VALIDATE, ASSIGN, STATUS_CHANGE, AI_GENERATE, AI_APPROVE, CLOSE.
+        validation: Must be one of configured event type codes.
+      - name: event_timestamp
+        type: datetime
+        required: true
+        description: Timestamp of audited event.
+        validation: System-generated; immutable.
+      - name: performed_by_user_id
+        type: integer
+        required: false
+        description: User who performed the action, if user-driven.
+        validation: Must reference existing User when provided.
+      - name: event_summary
+        type: string
+        required: true
+        description: Short description of action performed.
+        validation: 1-1000 characters.
+      - name: before_state_json
+        type: string
+        required: false
+        description: Serialized prior state snapshot where applicable.
+        validation: Must be valid JSON when provided.
+      - name: after_state_json
+        type: string
+        required: false
+        description: Serialized post-action state snapshot where applicable.
+        validation: Must be valid JSON when provided.
+      - name: trace_reference
+        type: string
+        required: false
+        description: Cross-reference identifier linking requirements, stories, specs, prompts, tests, or demo evidence.
+        validation: 0-255 characters.
+      - name: immutable_hash
+        type: string
+        required: false
+        description: Hash or signature supporting immutability assurance.
+        validation: 0-255 characters.
+
+  - name: TraceabilityLink
+    description: Cross-reference entity linking requirements, stories, specs, database, APIs, code modules, tests, prompts, and demo evidence.
+    fields:
+      - name: traceability_link_id
+        type: integer
+        required: true
+        description: Surrogate primary key for traceability link.
+        validation: Must be unique, positive integer, system-generated.
+      - name: source_artifact_type
+        type: enum
+        required: true
+        description: Type of source artifact such as Requirement, UserStory, Spec, DBEntity, API, CodeModule, TestCase, Prompt, DemoEvidence.
+        validation: Must be one of configured artifact types.
+      - name: source_artifact_ref
+        type: string
+        required: true
+        description: Unique identifier of source artifact.
+        validation: 1-100 characters.
+      - name: target_artifact_type
+        type: enum
+        required: true
+        description: Type of target artifact.
+        validation: Must be one of configured artifact types.
+      - name: target_artifact_ref
+        type: string
+        required: true
+        description: Unique identifier of target artifact.
+        validation: 1-100 characters.
+      - name: link_type_code
+        type: enum
+        required: true
+        description: Nature of relationship such as TRACES_TO, IMPLEMENTS, VERIFIED_BY, GENERATED_BY.
+        validation: Must be one of configured link type codes.
+      - name: notes
+        type: string
+        required: false
+        description: Additional explanation for trace relationship.
+        validation: 0-1000 characters.
+      - name: created_at
+        type: datetime
+        required: true
+        description: Link creation timestamp.
+        validation: System-generated.
+      - name: created_by_user_id
+        type: integer
+        required: false
+        description: User who created the link.
+        validation: Must reference existing User when provided.
+workflows:
+  - name: ApplicationIntakeAndChecklistDerivation
+    trigger: Loan Officer creates a new application and saves intake details.
+    steps:
+      - step_id: WF-001-01
+        actor: Loan Officer
+        action: Enter applicant, product, amount, branch, contact, and employment details.
+        system_response: Validate mandatory fields and product amount limits.
+        outputs:
+          - draft_application_payload
+        traces_to:
+          requirements: [REQ-001, REQ-002, REQ-016]
+          user_stories: [US-001, US-002]
+      - step_id: WF-001-02
+        actor: System
+        action: Generate unique application reference number and persist draft application.
+        system_response: Create application in Draft status.
+        outputs:
+          - application_ref_no
+          - application_id
+        traces_to:
+          requirements: [REQ-001]
+          business_rules: [BR-001]
+      - step_id: WF-001-03
+        actor: System
+        action: Derive required checklist using product, employment type, and applicant profile rules.
+        system_response: Create application checklist items with Pending status.
+        outputs:
+          - checklist_items
+          - completeness_percent
+          - pending_document_count
+        traces_to:
+          requirements: [REQ-002, REQ-004]
+          user_stories: [US-002, US-004]
+      - step_id: WF-001-04
+        actor: System
+        action: Write audit and traceability records.
+        system_response: Persist create and checklist derivation events.
+        outputs:
+          - audit_event_ids
+        traces_to:
+          requirements: [REQ-015]
+
+  - name: DocumentRegistrationAndCompletenessRefresh
+    trigger: User uploads or registers one or more documents against an application.
+    steps:
+      - step_id: WF-002-01
+        actor: Loan Officer
+        action: Select application, document type, files, source, and received date.
+        system_response: Validate file format, size, and metadata.
+        outputs:
+          - upload_request
+        traces_to:
+          requirements: [REQ-003, REQ-016]
+          user_stories: [US-003]
+      - step_id: WF-002-02
+        actor: System
+        action: Store file and create document submission plus file version records.
+        system_response: Preserve prior versions and increment version number.
+        outputs:
+          - document_submission_id
+          - document_file_version_id
+        traces_to:
+          requirements: [REQ-003]
+          business_rules: [BR-003]
+      - step_id: WF-002-03
+        actor: System
+        action: Classify or confirm document type and map to checklist item.
+        system_response: Update received counts and item status to Received or Partial.
+        outputs:
+          - checklist_update_result
+        traces_to:
+          requirements: [REQ-002, REQ-003, REQ-004]
+      - step_id: WF-002-04
+        actor: System
+        action: Recalculate completeness and pending item counts.
+        system_response: Update application completeness indicators within configured refresh window.
+        outputs:
+          - completeness_percent
+          - pending_document_count
+        traces_to:
+          requirements: [REQ-004]
+          user_stories: [US-004]
+      - step_id: WF-002-05
+        actor: System
+        action: Generate or update follow-up tasks for unresolved checklist items.
+        system_response: Open or refresh task due dates and priorities.
+        outputs:
+          - task_ids
+        traces_to:
+          requirements: [REQ-009]
+          user_stories: [US-009]
+
+  - name: DocumentValidationAndTaskResolution
+    trigger: Authorized validator submits a validation decision for a document.
+    steps:
+      - step_id: WF-003-01
+        actor: Operations User
+        action: Open submitted document and review validation criteria.
+        system_response: Show latest file version, metadata, and prior validation history.
+        outputs:
+          - validation_workspace
+        traces_to:
+          requirements: [REQ-005]
+          user_stories: [US-005]
+      - step_id: WF-003-02
+        actor: Operations User
+        action: Mark document as Valid, Invalid, Pending Review, or Re-Submission Required with remarks where needed.
+        system_response: Save validation result and criterion-level outcomes.
+        outputs:
+          - document_validation_id
+        traces_to:
+          requirements: [REQ-005]
+          business_rules: [BR-005]
+      - step_id: WF-003-03
+        actor: System
+        action: Refresh checklist item status and application completeness.
+        system_response: Count only valid or waived mandatory requirements as satisfied.
+        outputs:
+          - updated_checklist
+          - updated_completeness
+        traces_to:
+          requirements: [REQ-004, REQ-005, REQ-014]
+      - step_id: WF-003-04
+        actor: System
+        action: Update related follow-up tasks.
+        system_response: Resolve tasks for valid items or keep/create tasks for invalid or resubmission-needed items.
+        outputs:
+          - task_status_updates
+        traces_to:
+          requirements: [REQ-009]
+      - step_id: WF-003-05
+        actor: System
+        action: Record immutable audit event.
+        system_response: Persist validator, timestamp, old status, new status, and remarks.
+        outputs:
+          - audit_event_id
+        traces_to:
+          requirements: [REQ-015]
+
+  - name: TriageAssignmentAndStatusManagement
+    trigger: Operations User reviews queue, assigns owner, or changes application status.
+    steps:
+      - step_id: WF-004-01
+        actor: Operations User
+        action: Open triage queue with filters and prioritization.
+        system_response: Show ranked applications by pending counts, aging, and SLA risk.
+        outputs:
+          - triage_queue
+        traces_to:
+          requirements: [REQ-006, REQ-012]
+          user_stories: [US-006]
+      - step_id: WF-004-02
+        actor: Operations User
+        action: Assign or reassign primary owner and optional relationship manager.
+        system_response: Update current owner fields and append assignment history.
+        outputs:
+          - assignment_record
+        traces_to:
+          requirements: [REQ-007]
+          user_stories: [US-007]
+      - step_id: WF-004-03
+        actor: Operations User
+        action: Attempt status transition.
+        system_response: Evaluate allowed transition rules, role permissions, and gating conditions.
+        outputs:
+          - transition_evaluation
+        traces_to:
+          requirements: [REQ-008, REQ-013, REQ-016]
+          user_stories: [US-008]
+      - step_id: WF-004-04
+        actor: System
+        action: Persist valid transition and status history.
+        system_response: Update current status and capture prior/new status, reason, and user identity.
+        outputs:
+          - status_history_id
+        traces_to:
+          requirements: [REQ-008, REQ-015]
+      - step_id: WF-004-05
+        actor: System
+        action: Reject invalid transition attempts.
+        system_response: Return unmet conditions such as missing documents, incomplete validations, or missing AI approval.
+        outputs:
+          - validation_errors
+        traces_to:
+          requirements: [REQ-008, REQ-013]
+
+  - name: AIReminderDraftingAndDispatchPreparation
+    trigger: Relationship Manager requests a reminder draft for pending documents.
+    steps:
+      - step_id: WF-005-01
+        actor: Relationship Manager
+        action: Open communication drafting screen and select reminder channel.
+        system_response: Load current pending documents, due dates, and customer contact data based on access scope.
+        outputs:
+          - reminder_context
+        traces_to:
+          requirements: [REQ-009, REQ-010, REQ-016]
+      - step_id: WF-005-02
+        actor: System
+        action: Build redacted prompt payload and submit to LiteLLM.
+        system_response: Exclude unnecessary sensitive data and log model invocation metadata.
+        outputs:
+          - ai_prompt_log
+          - ai_output_draft
+        traces_to:
+          requirements: [REQ-010, REQ-015]
+      - step_id: WF-005-03
+        actor: Relationship Manager
+        action: Review and optionally edit AI-generated reminder.
+        system_response: Require human review before send/save.
+        outputs:
+          - edited_reminder_text
+        traces_to:
+          requirements: [REQ-010]
+      - step_id: WF-005-04
+        actor: System
+        action: Save reminder draft and optionally mark as sent if user confirms external dispatch.
+        system_response: Record reminder history and audit event.
+        outputs:
+          - reminder_id
+        traces_to:
+          requirements: [REQ-009, REQ-010, REQ-015]
+
+  - name: AIReadinessSummaryAndClosure
+    trigger: Reviewer or authorized user requests a readiness summary and decides closure or Ready for Review.
+    steps:
+      - step_id: WF-006-01
+        actor: Reviewer
+        action: Request AI readiness summary for application.
+        system_response: Aggregate checklist, validations, waivers, pending tasks, and current status.
+        outputs:
+          - readiness_context
+        traces_to:
+          requirements: [REQ-011, REQ-013]
+      - step_id: WF-006-02
+        actor: System
+        action: Build governed prompt and invoke LiteLLM.
+        system_response: Generate summary, risks, pending items, and recommendation without changing status automatically.
+        outputs:
+          - ai_summary_output
+          - ai_log_id
+        traces_to:
+          requirements: [REQ-011, REQ-015]
+      - step_id: WF-006-03
+        actor: Reviewer
+        action: Approve or reject AI summary.
+        system_response: Require explicit human confirmation before any AI-informed status update.
+        outputs:
+          - human_review_decision
+        traces_to:
+          requirements: [REQ-011]
+      - step_id: WF-006-04
+        actor: Reviewer
+        action: Mark application Ready for Review or close with alternate outcome.
+        system_response: Enforce mandatory-doc and validation gating or closure reason capture.
+        outputs:
+          - final_status
+          - closure_record
+        traces_to:
+          requirements: [REQ-013, REQ-014]
+      - step_id: WF-006-05
+        actor: System
+        action: Persist status history, closure outcome, audit records, and traceability links.
+        system_response: Record final workflow evidence.
+        outputs:
+          - audit_event_ids
+          - traceability_links
+        traces_to:
+          requirements: [REQ-015]
+
+screen_behaviors:
+  - screen: Intake
+    fields:
+      - name: application_ref_no
+        type: read_only_text
+        behavior: Blank until initial save, then auto-populated.
+      - name: branch_id
+        type: dropdown
+        behavior: Required; filtered by user scope if branch-restricted.
+      - name: loan_product_id
+        type: dropdown
+        behavior: Required; drives amount limits and checklist rules.
+      - name: requested_amount
+        type: currency
+        behavior: Required; INR default; validates against product min/max.
+      - name: employment_type_code
+        type: dropdown
+        behavior: Required; used in checklist derivation.
+      - name: applicant_profile_code
+        type: dropdown
+        behavior: Defaults to Individual.
+      - name: full_name
+        type: text
+        behavior: Required; trimmed and normalized for matching.
+      - name: mobile_number
+        type: text
+        behavior: Required; 10-digit India mobile format.
+      - name: email_address
+        type: email
+        behavior: Optional but validated when entered.
+      - name: address_fields
+        type: composite
+        behavior: Mandatory address line 1, city, state, postal code.
+      - name: initial_documents
+        type: grid_with_upload
+        behavior: Supports multiple files and metadata capture.
+      - name: derived_checklist
+        type: read_only_grid
+        behavior: Displays statuses Pending, Received, Valid, Invalid, Waived, Partial.
+      - name: completeness_percent
+        type: progress_indicator
+        behavior: Refreshes after save/upload/validation events.
+    actions:
+      - Save Draft
+      - Save and Derive Checklist
+      - Upload Documents
+      - Submit to Triage
+      - Cancel
+    validations:
+      - Mandatory intake fields required before save.
+      - Submit to Triage blocked until application exists.
+      - Unsupported file formats and oversize files rejected.
+      - Checklist derives only after sufficient profile attributes are provided.
+
+  - screen: Triage
+    fields:
+      - name: filters
+        type: filter_bar
+        behavior: Product, branch, owner, age, status, completeness, SLA risk, search.
+      - name: queue_grid
+        type: data_grid
+        behavior: Sortable by age, pending documents, completeness, priority.
+      - name: pending_document_count
+        type: numeric_badge
+        behavior: Highlights urgent cases.
+      - name: sla_risk
+        type: severity_indicator
+        behavior: Red/amber/green based on configured thresholds.
+    actions:
+      - Apply Filters
+      - Clear Filters
+      - Export CSV
+      - Open Application
+      - Bulk Assign Owner
+      - Bulk Assign RM
+    validations:
+      - Queue visibility restricted by role and branch scope.
+      - Bulk actions allowed only to authorized roles.
+
+  - screen: Assignment
+    fields:
+      - name: primary_owner_user_id
+        type: dropdown
+        behavior: Lists eligible users only.
+      - name: relationship_manager_user_id
+        type: dropdown
+        behavior: Optional.
+      - name: reassignment_reason
+        type: textarea
+        behavior: Required on reassignment.
+      - name: assignment_history
+        type: timeline
+        behavior: Read-only historical log.
+    actions:
+      - Save Assignment
+      - Reassign
+      - Cancel
+    validations:
+      - Only Operations User, Supervisor, or authorized role can assign.
+      - Reassignment reason mandatory when changing current assignee.
+
+  - screen: StatusTracking
+    fields:
+      - name: current_status_code
+        type: status_badge
+        behavior: Read-only current workflow state.
+      - name: allowed_next_statuses
+        type: dropdown
+        behavior: Populated dynamically by workflow rules.
+      - name: transition_reason
+        type: textarea
+        behavior: Optional generally, mandatory for certain transitions and closure.
+      - name: status_history
+        type: timeline
+        behavior: Immutable event view.
+      - name: unmet_conditions
+        type: alert_panel
+        behavior: Appears when transition is denied.
+    actions:
+      - Change Status
+      - View History
+    validations:
+      - Invalid transitions blocked.
+      - Ready for Review blocked if mandatory docs unresolved or validations incomplete without waiver.
+      - Human AI review required when transition depends on AI summary.
+
+  - screen: Validation
+    fields:
+      - name: document_viewer
+        type: file_preview
+        behavior: Shows latest file and metadata.
+      - name: validation_status_code
+        type: radio_group
+        behavior: Valid, Invalid, Pending Review, Re-Submission Required.
+      - name: criterion_results
+        type: checklist
+        behavior: Legibility, recency, name match, mandatory fields, format.
+      - name: remarks
+        type: textarea
+        behavior: Mandatory for non-valid outcomes.
+    actions:
+      - Save Validation
+      - Request Resubmission
+      - View Prior Versions
+    validations:
+      - Validator role required.
+      - Latest file version must exist before validation.
+      - Remarks mandatory for Invalid, Pending Review, and Re-Submission Required.
+
+  - screen: CommunicationDrafting
+    fields:
+      - name: pending_documents_context
+        type: read_only_list
+        behavior: Displays unresolved documents and due dates.
+      - name: reminder_channel_code
+        type: dropdown
+        behavior: Email, SMS, call-note, letter.
+      - name: ai_draft_text
+        type: rich_text
+        behavior: Editable after generation.
+      - name: recipient_contact
+        type: read_only_text
+        behavior: Masked where appropriate.
+    actions:
+      - Generate AI Draft
+      - Regenerate Draft
+      - Save Draft
+      - Mark as Sent
+    validations:
+      - User review required before save/send.
+      - AI generation blocked when no pending items exist.
+      - Channel required before mark as sent.
+
+  - screen: ReadinessSummary
+    fields:
+      - name: ai_summary_text
+        type: rich_text_read_only
+        behavior: Displays completeness summary, risks, and recommendation.
+      - name: summary_review_decision
+        type: radio_group
+        behavior: Approve or Reject.
+      - name: reviewer_notes
+        type: textarea
+        behavior: Optional on approval, recommended on rejection.
+      - name: checklist_snapshot
+        type: read_only_grid
+        behavior: Shows valid, pending, invalid, waived items.
+    actions:
+      - Generate Summary
+      - Approve Summary
+      - Reject Summary
+      - Mark Ready for Review
+    validations:
+      - Human approval required before AI-informed status update.
+      - Summary generation allowed only for authorized users.
+
+  - screen: Closure
+    fields:
+      - name: closure_outcome_code
+        type: dropdown
+        behavior: Ready for Review, Cancelled by Customer, Rejected at Pre-Screen, Incomplete-Closed.
+      - name: closure_reason
+        type: textarea
+        behavior: Mandatory except where configured otherwise.
+      - name: closure_date
+        type: date
+        behavior: Defaults to current date.
+      - name: final_readiness_snapshot
+        type: summary_panel
+        behavior: Displays pre-close evidence.
+    actions:
+      - Close Application
+      - Cancel
+    validations:
+      - Closure reason mandatory.
+      - Ready for Review requires all mandatory requirements satisfied or valid waiver.
+      - Closed and Cancelled records become read-only except audit-approved admin actions.
+
+api_endpoints:
+  - method: POST
+    path: /api/applications
+    description: Create a new loan application and generate a unique application reference number.
+    request_schema:
+      applicant:
+        full_name: string
+        mobile_number: string
+        email_address: string
+        customer_identifier: string
+        address_line_1: string
+        address_line_2: string
+        city: string
+        state: string
+        postal_code: string
+      application:
+        branch_id: integer
+        loan_product_id: integer
+        requested_amount: number
+        currency_code: string
+        employment_type_code: string
+        applicant_profile_code: string
+        intake_date: string
+    response_schema:
+      application_id: integer
+      application_ref_no: string
+      current_status_code: string
+      completeness_percent: number
+      pending_document_count: integer
+
+  - method: POST
+    path: /api/applications/{application_id}/checklist/derive
+    description: Derive required document checklist for an application using configured rules.
+    request_schema:
+      application_id: integer
+      force_refresh: boolean
+    response_schema:
+      application_id: integer
+      checklist_items:
+        - application_checklist_item_id: integer
+          document_type_code: string
+          mandatory_flag: boolean
+          requirement_status_code: string
+          required_count: integer
+          received_count: integer
+      completeness_percent: number
+      pending_document_count: integer
+
+  - method: POST
+    path: /api/applications/{application_id}/documents
+    description: Register uploaded documents and create submission/version records.
+    request_schema:
+      multipart_form_data:
+        document_type_id: integer
+        submission_source_code: string
+        received_date: string
+        files:
+          - binary
+    response_schema:
+      document_submission_id: integer
+      created_versions:
+        - document_file_version_id: integer
+          version_no: integer
+          original_file_name: string
+      checklist_item_status: string
+      completeness_percent: number
+
+  - method: GET
+    path: /api/applications/{application_id}
+    description: Retrieve application detail including checklist, owners, status, and completeness.
+    request_schema:
+      path_params:
+        application_id: integer
+    response_schema:
+      application_id: integer
+      application_ref_no: string
+      applicant_name: string
+      current_status_code: string
+      current_owner_user_id: integer
+      current_rm_user_id: integer
+      completeness_percent: number
+      pending_document_count: integer
+      checklist_items:
+        - document_type_code: string
+          requirement_status_code: string
+          mandatory_flag: boolean
+          received_count: integer
+          valid_count: integer
+          waived_count: integer
+
+  - method: POST
+    path: /api/documents/{document_submission_id}/validate
+    description: Save validation outcome for a submitted document and refresh completeness.
+    request_schema:
+      validation_status_code: string
+      legibility_result_code: string
+      recency_result_code: string
+      name_match_result_code: string
+      mandatory_fields_result_code: string
+      format_result_code: string
+      remarks: string
+      document_file_version_id: integer
+    response_schema:
+      document_validation_id: integer
+      current_validation_status_code: string
+      checklist_item_status: string
+      completeness_percent: number
+      related_task_updates:
+        - task_id: integer
+          task_status_code: string
+
+  - method: GET
+    path: /api/triage/applications
+    description: Retrieve prioritized triage queue with filters for operational users.
+    request_schema:
+      query_params:
+        product_id: integer
+        branch_id: integer
+        owner_user_id: integer
+        status_code: string
+        completeness_min: number
+        completeness_max: number
+        pending_docs_min: integer
+        age_days_min: integer
+        age_days_max: integer
+        sla_risk_code: string
+        search: string
+    response_schema:
+      items:
+        - application_id: integer
+          application_ref_no: string
+          applicant_name: string
+          branch_name: string
+          product_name: string
+          current_status_code: string
+          current_owner_name: string
+          pending_document_count: integer
+          completeness_percent: number
+          age_days: integer
+          priority_score: number
+          sla_risk_code: string
+      total_count: integer
+
+  - method: POST
+    path: /api/applications/{application_id}/assignments
+    description: Assign or reassign application owner and optional relationship manager.
+    request_schema:
+      primary_owner_user_id: integer
+      relationship_manager_user_id: integer
+      assignment_reason: string
+      reassignment_flag: boolean
+    response_schema:
+      application_id: integer
+      current_owner_user_id: integer
+      current_rm_user_id: integer
+      assignment_history_id: integer
+      updated_at: string
+
+  - method: POST
+    path: /api/applications/{application_id}/status-transitions
+    description: Attempt a controlled workflow status transition.
+    request_schema:
+      to_status_code: string
+      change_reason: string
+      ai_output_id: integer
+      human_ai_review_confirmed: boolean
+    response_schema:
+      application_id: integer
+      from_status_code: string
+      to_status_code: string
+      transition_result: string
+      unmet_conditions:
+        - string
+      status_history_id: integer
+
+  - method: GET
+    path: /api/applications/{application_id}/tasks
+    description: Retrieve follow-up tasks for unresolved document and workflow actions.
+    request_schema:
+      path_params:
+        application_id: integer
+    response_schema:
+      tasks:
+        - task_id: integer
+          task_type_code: string
+          task_status_code: string
+          priority_code: string
+          owner_user_id: integer
+          due_date: string
+          linked_document_type_code: string
+
+  - method: POST
+    path: /api/applications/{application_id}/ai/reminder-draft
+    description: Generate AI-assisted customer reminder draft for pending documents.
+    request_schema:
+      reminder_channel_code: string
+      due_date: string
+      custom_instructions: string
+      language_code: string
+    response_schema:
+      ai_output_id: integer
+      model_name: string
+      draft_subject: string
+      draft_body: string
+      pending_documents:
+        - document_type_code: string
+          latest_due_date: string
+      human_review_required: boolean
+
+  - method: POST
+    path: /api/applications/{application_id}/ai/readiness-summary
+    description: Generate AI-assisted readiness summary for reviewer decision support.
+    request_schema:
+      include_waivers: boolean
+      include_task_snapshot: boolean
+      custom_focus_areas:
+        - string
+    response_schema:
+      ai_output_id: integer
+      model_name: string
+      summary_text: string
+      recommendation_code: string
+      risks:
+        - string
+      pending_items:
+        - string
+      human_approval_required: boolean
+
+  - method: POST
+    path: /api/ai-outputs/{ai_output_id}/review
+    description: Capture human review decision for an AI-generated output.
+    request_schema:
+      review_decision_code: string
+      reviewer_notes: string
+    response_schema:
+      ai_output_id: integer
+      review_status_code: string
+      reviewed_by_user_id: integer
+      reviewed_at: string
+
+  - method: POST
+    path: /api/applications/{application_id}/closure
+    description: Close an application or mark it Ready for Review with mandatory reason controls.
+    request_schema:
+      closure_outcome_code: string
+      closure_reason: string
+      closure_date: string
+      ai_output_id: integer
+      human_ai_review_confirmed: boolean
+    response_schema:
+      application_id: integer
+      final_status_code: string
+      closure_outcome_code: string
+      closure_date: string
+      ready_for_review_flag: boolean
+
+validation_rules:
+  - id: VR-001
+    target: application.requested_amount
+    rule: Requested amount must be greater than zero and within configured min/max limits for the selected loan product.
+
+  - id: VR-002
+    target: applicant.full_name
+    rule: Full name is mandatory and must be between 2 and 150 characters after trimming whitespace.
+
+  - id: VR-003
+    target: applicant.mobile_number
+    rule: Mobile number is mandatory and must match a valid 10-digit Indian mobile format.
+
+  - id: VR-004
+    target: applicant.email_address
+    rule: If email is provided, it must match standard email syntax and be at most 150 characters.
+
+  - id: VR-005
+    target: applicant.postal_code
+    rule: Postal code is mandatory and must be a 6-digit numeric Indian PIN code.
+
+  - id: VR-006
+    target: application.loan_product_id, application.employment_type_code, application.applicant_profile_code
+    rule: These fields must be present before checklist derivation is allowed.
+
+  - id: VR-007
+    target: document_upload.file
+    rule: Uploaded file extension and MIME type must be allowed for the selected document type and file size must not exceed configured maximum.
+
+  - id: VR-008
+    target: document_submission.versioning
+    rule: Uploading a new file for an existing document type must create a new version and must not overwrite prior file versions.
+
+  - id: VR-009
+    target: document_validation.validation_status_code
+    rule: Validation status must be one of Valid, Invalid, Pending Review, or Re-Submission Required.
+
+  - id: VR-010
+    target: document_validation.remarks
+    rule: Remarks are mandatory when validation outcome is Invalid, Pending Review, or Re-Submission Required.
+
+  - id: VR-011
+    target: assignment.reassignment_reason
+    rule: Reassignment reason is mandatory when an application already has a current assignee and assignee changes.
+
+  - id: VR-012
+    target: status_transition
+    rule: Target status must be permitted by active status transition rules for the current status and user role.
+
+  - id: VR-013
+    target: status_transition.ReadyForReview
+    rule: Ready for Review is allowed only when all mandatory checklist items are valid or conditionally satisfied through active authorized waivers and required validations are complete.
+
+  - id: VR-014
+    target: ai_generation.reminder_draft
+    rule: AI reminder generation is permitted only when at least one pending, invalid, expired, or resubmission-required item exists.
+
+  - id: VR-015
+    target: ai_output.review
+    rule: Any AI-generated readiness summary must be explicitly reviewed by a human before it can be used to support status progression or closure.
+
+  - id: VR-016
+    target: closure.closure_reason
+    rule: Closure reason is mandatory for all closure outcomes including Cancelled by Customer, Rejected at Pre-Screen, and Incomplete-Closed.
+
+  - id: VR-017
+    target: rbac.screen_and_action_access
+    rule: Users may only access screens, records, and actions permitted by their assigned active roles and scope constraints.
+
+  - id: VR-018
+    target: audit_events
+    rule: Create, update, upload, validation, assignment, reminder, AI generation, AI review, status transition, waiver, and closure events must produce immutable audit entries.
+
+file_tree:
+  app/:
+    backend/:
+      - main.py
+      - config.py
+      - db.py
+      - security.py
+      - audit.py
+      - traceability.py
+      - dependencies.py
+      - models/
+        - __init__.py
+        - application.py
+        - applicant.py
+        - checklist.py
+        - document.py
+        - validation.py
+        - assignment.py
+        - workflow.py
+        - task.py
+        - reminder.py
+        - ai_output.py
+        - reference.py
+        - audit_event.py
+      - schemas/
+        - __init__.py
+        - application.py
+        - checklist.py
+        - document.py
+        - validation.py
+        - assignment.py
+        - workflow.py
+        - task.py
+        - reminder.py
+        - ai.py
+        - closure.py
+      - routers/
+        - __init__.py
+        - applications.py
+        - documents.py
+        - triage.py
+        - assignments.py
+        - workflow.py
+        - tasks.py
+        - ai.py
+        - closure.py
+      - services/
+        - __init__.py
+        - application_service.py
+        - checklist_service.py
+        - document_service.py
+        - validation_service.py
+        - completeness_service.py
+        - assignment_service.py
+        - workflow_service.py
+        - task_service.py
+        - reminder_service.py
+        - ai_service.py
+        - reporting_service.py
+        - closure_service.py
+      - repositories/
+        - __init__.py
+        - application_repository.py
+        - document_repository.py
+        - assignment_repository.py
+        - task_repository.py
+        - ai_repository.py
+      - prompts/
+        - reminder_draft.txt
+        - readiness_summary.txt
+      - jobs/
+        - scheduler.py
+        - overdue_task_job.py
+        - reminder_job.py
+    frontend/:
+      - templates/
+        - base.html
+        - login.html
+        - intake.html
+        - application_detail.html
+        - triage.html
+        - assignment_modal.html
+        - validation.html
+        - tasks.html
+        - communication_draft.html
+        - readiness_summary.html
+        - closure.html
+        - reports.html
+      - static/
+        - css/
+          - app.css
+        - js/
+          - intake.js
+          - triage.js
+          - assignment.js
+          - validation.js
+          - workflow.js
+          - ai.js
+          - closure.js
+        - icons/
+          - status-ready.svg
+          - status-pending.svg
+          - priority-high.svg

@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Loan Document Tracker</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --muted: #94a3b8; --text: #f1f5f9;
+      --accent: #38bdf8; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --line: #334155;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; gap: 1rem; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); background: #111827; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.1rem; color: var(--accent); }
+    nav { display: flex; gap: .5rem; flex-wrap: wrap; }
+    nav button { background: var(--card); color: var(--text); border: 1px solid var(--line); padding: .45rem .8rem; border-radius: 8px; cursor: pointer; }
+    nav button.active { border-color: var(--accent); color: var(--accent); }
+    main { padding: 1.25rem; max-width: 1200px; margin: 0 auto; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+    .card h3 { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .card .val { font-size: 1.6rem; font-weight: 700; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: .6rem .4rem; text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    tr:hover { background: rgba(56,189,248,.06); cursor: pointer; }
+    tr.app-link-row td a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    tr.app-link-row td a:hover { text-decoration: underline; }
+    .badge { display: inline-block; padding: .15rem .45rem; border-radius: 999px; font-size: .75rem; border: 1px solid var(--line); }
+    .badge.ok { color: var(--ok); border-color: #166534; }
+    .badge.warn { color: var(--warn); }
+    .badge.bad { color: var(--bad); }
+    form { display: grid; gap: .75rem; }
+    label { display: grid; gap: .25rem; font-size: .85rem; color: var(--muted); }
+    input, select, textarea { background: #0b1220; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: .55rem .65rem; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .75rem; }
+    .btn { background: var(--accent); color: #082f49; border: none; padding: .55rem .9rem; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .btn.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+    .btn.warn { background: #b45309; color: #fff; }
+    .btn.review { background: #7c3aed; color: #fff; }
+    .review-banner { background: #1e1b4b; border: 1px solid #4c1d95; border-radius: 10px; padding: .85rem 1rem; margin: .75rem 0; }
+    .btn:disabled { opacity: .42; cursor: not-allowed; }
+    .review-hint { color: var(--muted); font-size: .82rem; margin: .35rem 0 .5rem; }
+    .role-hint { font-size: .8rem; color: var(--muted); max-width: 220px; }
+    .workflow-footer { margin-top: 2rem; padding: 1.25rem 1.5rem 2rem; border-top: 1px solid var(--line); background: #111827; }
+    .workflow-footer h2 { margin: 0 0 .75rem; font-size: 1rem; color: var(--accent); }
+    .workflow-footer h3 { margin: 1rem 0 .5rem; font-size: .82rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .flow-steps { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+    .flow-steps li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .65rem .8rem; font-size: .88rem; }
+    .flow-steps strong { color: var(--accent); margin-right: .35rem; }
+    .perm-table { font-size: .82rem; }
+    .perm-table td, .perm-table th { padding: .45rem .5rem; }
+    .perm-yes { color: var(--ok); }
+    .perm-no { color: var(--muted); }
+    .review-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+    .review-steps li { background: #0b1220; border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; font-size: .86rem; }
+    .review-steps li.done { border-color: #166534; color: var(--ok); }
+    .review-steps li.active { border-color: var(--accent); }
+    .ai-pending { background: #0b1220; border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: .5rem; font-size: .85rem; }
+    .hidden-panel { display: none !important; }
+    pre { white-space: pre-wrap; background: #0b1220; border: 1px solid var(--line); padding: .75rem; border-radius: 8px; font-size: .82rem; max-height: 280px; overflow: auto; }
+    .llm-eval { background: #0b1220; border: 1px solid var(--line); border-radius: 8px; padding: .85rem; margin-top: .5rem; }
+    .llm-eval-header { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
+    .llm-eval-meta { font-size: .8rem; color: var(--muted); }
+    .llm-eval h4 { margin: .65rem 0 .35rem; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .llm-eval p { margin: 0; line-height: 1.45; }
+    .llm-eval table { margin-top: .25rem; font-size: .82rem; }
+    .llm-eval .pass { color: var(--ok); }
+    .llm-eval .fail { color: var(--bad); }
+    .llm-eval details { margin-top: .75rem; }
+    .llm-eval summary { cursor: pointer; color: var(--muted); font-size: .82rem; }
+    #toast { position: fixed; right: 1rem; bottom: 1rem; background: #14532d; color: #ecfccb; padding: .7rem 1rem; border-radius: 8px; display: none; }
+    #toast.err { background: #7f1d1d; color: #fecaca; }
+    @media (max-width: 720px) { .row2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Loan Document Validation Tracker</h1>
+    <label>Acting as
+      <select id="userId"></select>
+      <span class="role-hint" id="roleHint"></span>
+    </label>
+    <nav>
+      <button data-tab="dashboard" class="active">Dashboard</button>
+      <button data-tab="intake">Intake</button>
+      <button data-tab="triage" id="triageNav">Triage Queue</button>
+      <button data-tab="review" id="reviewNav" class="hidden-panel">Review Queue</button>
+      <button data-tab="detail">Application Detail</button>
+    </nav>
+  </header>
+  <main>
+    <section id="dashboard" class="panel active">
+      <div class="grid" id="kpis"></div>
+      <div class="card" style="margin-top:1rem">
+        <h2 style="margin-top:0">All Applications</h2>
+        <p style="color:var(--muted);font-size:.88rem;margin-top:0">Includes open and closed applications. Click a row or <strong>Open</strong> to view details.</p>
+        <table><thead><tr><th>Ref</th><th>Applicant</th><th>Product</th><th>Status</th><th>Complete</th><th>Pending</th><th></th></tr></thead><tbody id="dashboardApps"></tbody></table>
+      </div>
+    </section>
+
+    <section id="intake" class="panel">
+      <div class="card">
+        <h2 style="margin-top:0">Create Loan Application</h2>
+        <div class="actions" style="margin-bottom:1rem">
+          <button class="btn secondary" type="button" id="fillRajesh">Fill Rajesh Kumar Demo</button>
+        </div>
+        <form id="intakeForm"></form>
+        <div class="actions"><button class="btn" type="submit" form="intakeForm" id="createAppBtn">Create Application</button></div>
+        <p id="intakeRoleNote" style="color:var(--muted);font-size:.85rem;margin:.5rem 0 0"></p>
+      </div>
+    </section>
+
+    <section id="triage" class="panel">
+      <div class="card">
+        <h2 style="margin-top:0">Applications</h2>
+        <table><thead><tr><th>Ref</th><th>Applicant</th><th>Product</th><th>Status</th><th>Complete</th><th>Pending</th><th id="triageActionHead"></th></tr></thead><tbody id="appRows"></tbody></table>
+      </div>
+    </section>
+
+    <section id="review" class="panel">
+      <div class="card">
+        <h2 style="margin-top:0">Review Queue</h2>
+        <p style="color:var(--muted);font-size:.9rem;margin-top:0">Open applications awaiting review. Closed applications are listed on the <strong>Dashboard</strong>.</p>
+        <table><thead><tr><th>Ref</th><th>Applicant</th><th>Product</th><th>Status</th><th>Complete</th><th>Action</th></tr></thead><tbody id="reviewRows"></tbody></table>
+      </div>
+    </section>
+
+    <section id="detail" class="panel">
+      <div class="card" id="detailCard">
+        <p>Select an application from Triage.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="workflow-footer" id="workflowFooter"></footer>
+  <div id="toast"></div>
+
+  <script>
+    const API = '/api/v1';
+    let refData = null;
+    let selectedAppId = null;
+
+    const toast = (msg, err=false) => {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 3500);
+    };
+
+    const headers = () => ({ 'X-User-Id': document.getElementById('userId').value });
+
+    const currentUser = () => {
+      const id = +document.getElementById('userId').value;
+      return refData?.users?.find(u => u.id === id);
+    };
+
+    const can = (action) => {
+      const role = currentUser()?.role;
+      if (!role || !refData?.workflow?.permissions) return false;
+      if (role === 'Admin') return true;
+      return (refData.workflow.permissions[action] || []).includes(role);
+    };
+
+    const roleList = (action) => (refData?.workflow?.permissions?.[action] || []).join(', ');
+
+    const show = (cond, html) => cond ? html : '';
+
+    const statusBtn = (id, label, status, action, allowed, extraOk = true, cls = 'btn secondary') => {
+      if (!can(action) || !allowed.has(status) || !extraOk) return '';
+      return `<button class="${cls}" onclick="transition(${id},'${escapeAttr(status)}')">${escapeHtml(label)}</button>`;
+    };
+
+    const reviewActionBtn = (id, label, status, action, allowed, extraOk, hint, cls = 'btn') => {
+      if (!can(action)) return '';
+      const ok = allowed.has(status) && extraOk;
+      const title = !allowed.has(status)
+        ? `Cannot move to ${status} from current status`
+        : (!extraOk ? hint : '');
+      if (ok) return `<button class="${cls}" onclick="transition(${id},'${escapeAttr(status)}')">${escapeHtml(label)}</button>`;
+      return `<button class="${cls}" disabled title="${escapeAttr(title)}">${escapeHtml(label)}</button>`;
+    };
+
+    const escapeAttr = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+
+    const escapeHtml = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    const statusBadgeClass = (status) => {
+      const s = (status || '').toLowerCase();
+      if (s === 'valid') return 'ok';
+      if (s === 'invalid') return 'bad';
+      if (s.includes('re-submission') || s.includes('pending')) return 'warn';
+      return '';
+    };
+
+    function renderMissingDocCheck(out) {
+      const el = document.getElementById('missingCheckOut');
+      if (!el) return;
+      const ev = out.llm_check;
+      if (!ev) {
+        el.innerHTML = `<pre>${escapeHtml(JSON.stringify(out, null, 2))}</pre>`;
+        return;
+      }
+      const missing = (ev.missing_documents || []).map(d => `<li>${escapeHtml(d)}</li>`).join('')
+        || '<li class="pass">None — all required documents received</li>';
+      const partial = (ev.partial_documents || []).map(p => `
+        <tr>
+          <td>${escapeHtml(p.document_type || '—')}</td>
+          <td>${p.received_count ?? '—'}/${p.required_count ?? '—'}</td>
+          <td>${escapeHtml(p.note || '')}</td>
+        </tr>`).join('');
+      const received = (ev.received_documents || []).map(d => `<li>${escapeHtml(d)}</li>`).join('')
+        || '<li>None yet</li>';
+      const rawBlock = ev.raw_response
+        ? `<details><summary>Raw LLM response</summary><pre>${escapeHtml(ev.raw_response)}</pre></details>`
+        : '';
+      el.innerHTML = `
+        <div class="llm-eval">
+          <div class="llm-eval-header">
+            <span class="badge ${ev.all_mandatory_satisfied ? 'ok' : 'warn'}">${ev.all_mandatory_satisfied ? 'Complete' : 'Gaps Found'}</span>
+            <span class="llm-eval-meta">Model: ${escapeHtml(ev.model_id || '—')} · Completeness: ${out.completeness_percent ?? '—'}%</span>
+          </div>
+          <h4>Summary</h4>
+          <p>${escapeHtml(ev.summary || '—')}</p>
+          <h4>Missing documents</h4>
+          <ul style="margin:0;padding-left:1.2rem">${missing}</ul>
+          ${partial ? `<h4>Partially received</h4><table><thead><tr><th>Document</th><th>Received</th><th>Note</th></tr></thead><tbody>${partial}</tbody></table>` : ''}
+          <h4>Received documents</h4>
+          <ul style="margin:0;padding-left:1.2rem">${received}</ul>
+          <h4>Recommendation</h4>
+          <p>${escapeHtml(ev.recommendation || '—')}</p>
+          ${rawBlock}
+        </div>`;
+    }
+
+    async function api(path, opts={}) {
+      const res = await fetch(API + path, { ...opts, headers: { ...headers(), ...(opts.headers||{}) } });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        throw new Error(e.detail || res.statusText);
+      }
+      return res.status === 204 ? null : res.json();
+    }
+
+    function intakeFormHtml() {
+      return `
+        <div class="row2">
+          <label>Full Name<input name="full_name" required /></label>
+          <label>Mobile<input name="mobile_number" required /></label>
+        </div>
+        <div class="row2">
+          <label>Email<input name="email_address" type="email" /></label>
+          <label>Customer ID<input name="customer_identifier" /></label>
+        </div>
+        <label>Address Line 1<input name="address_line1" required /></label>
+        <label>Address Line 2<input name="address_line2" /></label>
+        <div class="row2">
+          <label>City<input name="city" required /></label>
+          <label>State<input name="state" required /></label>
+        </div>
+        <div class="row2">
+          <label>Postal Code<input name="postal_code" required /></label>
+          <label>Branch<select name="branch_id" required></select></label>
+        </div>
+        <div class="row2">
+          <label>Loan Product<select name="loan_product_id" required></select></label>
+          <label>Requested Amount (INR)<input name="requested_amount" type="number" required /></label>
+        </div>
+        <div class="row2">
+          <label>Employment Type<input name="employment_type_code" value="SALARIED" required /></label>
+          <label>Intake Date<input name="intake_date" type="datetime-local" required /></label>
+        </div>`;
+    }
+
+    function updateRoleUi() {
+      const u = currentUser();
+      const hint = document.getElementById('roleHint');
+      if (hint && u) hint.textContent = `Logged in as ${u.role}`;
+      const intakeNav = document.querySelector('nav button[data-tab="intake"]');
+      if (intakeNav) intakeNav.classList.toggle('hidden-panel', !can('create_application'));
+      const intakePanel = document.getElementById('intake');
+      const intakeCard = intakePanel?.querySelector('.card');
+      if (intakeCard) {
+        intakeCard.innerHTML = can('create_application') ? `
+          <h2 style="margin-top:0">Create Loan Application</h2>
+          <div class="actions" style="margin-bottom:1rem">
+            <button class="btn secondary" type="button" id="fillRajesh">Fill Rajesh Kumar Demo</button>
+          </div>
+          <form id="intakeForm"></form>
+          <div class="actions"><button class="btn" type="submit" form="intakeForm" id="createAppBtn">Create Application</button></div>
+          <p id="intakeRoleNote" style="color:var(--muted);font-size:.85rem;margin:.5rem 0 0">You can create new loan applications.</p>`
+          : `<h2 style="margin-top:0">Intake</h2><p style="color:var(--muted)">Application creation is handled by the <strong>Loan Officer</strong>. Switch Acting as to Asha Patel to create applications.</p>`;
+        if (can('create_application')) {
+          document.getElementById('intakeForm').innerHTML = intakeFormHtml();
+          const b = document.querySelector('[name=branch_id]');
+          const p = document.querySelector('[name=loan_product_id]');
+          if (b && p) {
+            b.innerHTML = refData.branches.map(x => `<option value="${x.id}">${x.branch_name}</option>`).join('');
+            p.innerHTML = refData.products.map(x => `<option value="${x.id}">${x.product_name}</option>`).join('');
+            const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            document.querySelector('[name=intake_date]').value = now.toISOString().slice(0,16);
+          }
+          document.getElementById('fillRajesh').onclick = fillRajeshDemo;
+          document.getElementById('intakeForm').onsubmit = submitIntake;
+        }
+      }
+      const isReviewer = u?.role === 'Reviewer' || u?.role === 'Admin';
+      document.getElementById('reviewNav')?.classList.toggle('hidden-panel', !isReviewer);
+      document.getElementById('triageNav')?.classList.toggle('hidden-panel', isReviewer);
+      document.getElementById('triageActionHead').textContent = isReviewer ? 'Action' : '';
+      renderWorkflowFooter();
+      if (selectedAppId) renderDetail(selectedAppId);
+      loadApps();
+    }
+
+    function fillRajeshDemo() {
+      const f = document.getElementById('intakeForm');
+      if (!f) return;
+      f.full_name.value = 'Rajesh Kumar';
+      f.mobile_number.value = '9876543210';
+      f.email_address.value = 'rajesh.kumar@email.com';
+      f.customer_identifier.value = 'CIF102938';
+      f.address_line1.value = 'Flat 12, Green Residency';
+      f.address_line2.value = 'Andheri East';
+      f.city.value = 'Mumbai'; f.state.value = 'Maharashtra'; f.postal_code.value = '400069';
+      f.requested_amount.value = '5000000';
+      f.employment_type_code.value = 'SALARIED';
+    }
+
+    async function submitIntake(e) {
+      e.preventDefault();
+      const f = e.target;
+      const payload = {
+        branch_id: +f.branch_id.value,
+        loan_product_id: +f.loan_product_id.value,
+        requested_amount: +f.requested_amount.value,
+        employment_type_code: f.employment_type_code.value,
+        intake_date: new Date(f.intake_date.value).toISOString(),
+        applicant: {
+          full_name: f.full_name.value,
+          mobile_number: f.mobile_number.value,
+          email_address: f.email_address.value || null,
+          customer_identifier: f.customer_identifier.value || null,
+          address_line1: f.address_line1.value,
+          address_line2: f.address_line2.value || null,
+          city: f.city.value,
+          state: f.state.value,
+          postal_code: f.postal_code.value,
+          country_code: 'IN',
+        },
+      };
+      try {
+        const app = await api('/applications', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        toast(`Created ${app.application_ref_no}`);
+        selectedAppId = app.id;
+        loadApps(); showTab('detail'); renderDetail(app.id);
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function renderWorkflowFooter() {
+      const el = document.getElementById('workflowFooter');
+      if (!el || !refData?.workflow) return;
+      const role = currentUser()?.role || '';
+      const myActions = Object.entries(refData.workflow.permissions || {})
+        .filter(([, roles]) => role === 'Admin' || roles.includes(role))
+        .map(([action]) => action.replace(/_/g, ' '));
+      const steps = (refData.workflow.steps || []).map(s => `
+        <li><strong>Step ${s.step} — ${escapeHtml(s.phase)}</strong>
+          <span style="color:var(--muted)">${escapeHtml(s.actor)}:</span> ${escapeHtml(s.action)}</li>`).join('');
+      el.innerHTML = `
+        <h2>Process Flow — ${escapeHtml(role)}</h2>
+        <ol class="flow-steps">${steps}</ol>
+        <p style="color:var(--muted);font-size:.85rem;margin-top:.75rem">
+          Your role can: <strong>${myActions.join(' · ') || 'view only'}</strong>.
+          Review completion: generate readiness summary → approve AI output → Ready for Review → Sent for Review → Close.
+        </p>`;
+    }
+
+    async function loadRef() {
+      refData = await api('/reference-data');
+      const userSel = document.getElementById('userId');
+      userSel.innerHTML = refData.users.map(u => `<option value="${u.id}">${u.full_name} (${u.role})</option>`).join('');
+      userSel.onchange = () => { updateRoleUi(); loadDashboard(); loadApps(); };
+      updateRoleUi();
+    }
+
+    const statusBadge = (status) => {
+      let cls = '';
+      if (status === 'Closed' || status === 'Ready for Review' || status === 'Sent for Review') cls = 'ok';
+      else if (status === 'Cancelled' || status === 'Invalid') cls = 'bad';
+      else if (status.includes('Pending') || status.includes('Awaiting')) cls = 'warn';
+      return `<span class="badge ${cls}">${escapeHtml(status)}</span>`;
+    };
+
+    const appTableRow = (a, actionHtml) => `
+      <tr data-id="${a.id}" class="app-link-row">
+        <td><a href="#" onclick="event.preventDefault(); openApp(${a.id})">${escapeHtml(a.application_ref_no)}</a></td>
+        <td>${escapeHtml(a.applicant_name)}</td>
+        <td>${escapeHtml(a.loan_product_name)}</td>
+        <td>${statusBadge(a.current_status)}</td>
+        <td>${a.completeness_percent}%</td>
+        <td>${a.pending_document_count}</td>
+        <td>${actionHtml || `<button class="btn secondary" onclick="event.stopPropagation(); openApp(${a.id})">Open</button>`}</td>
+      </tr>`;
+
+    window.openApp = (id) => {
+      selectedAppId = id;
+      showTab('detail');
+      renderDetail(id);
+    };
+
+    function bindAppRowClicks(tbody) {
+      if (!tbody) return;
+      tbody.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => {
+        if (e.target.closest('button') || e.target.closest('a')) return;
+        openApp(+tr.dataset.id);
+      });
+    }
+
+    async function loadDashboard() {
+      const [r, apps] = await Promise.all([
+        api('/reports/applications'),
+        api('/applications'),
+      ]);
+      document.getElementById('kpis').innerHTML = `
+        <div class="card"><h3>Total Apps</h3><div class="val">${r.total_applications}</div></div>
+        <div class="card"><h3>Closed</h3><div class="val">${r.closed_count ?? 0}</div></div>
+        <div class="card"><h3>Ready for Review</h3><div class="val">${r.ready_for_review_count}</div></div>
+        <div class="card"><h3>Docs Pending</h3><div class="val">${r.documents_pending_count}</div></div>
+        <div class="card"><h3>Avg Completeness</h3><div class="val">${r.average_completeness}%</div></div>`;
+      const dashBody = document.getElementById('dashboardApps');
+      dashBody.innerHTML = apps.length
+        ? apps.map(appTableRow).join('')
+        : '<tr><td colspan="7">No applications yet.</td></tr>';
+      bindAppRowClicks(dashBody);
+    }
+
+    const isReviewerRole = () => {
+      const r = currentUser()?.role;
+      return r === 'Reviewer' || r === 'Admin';
+    };
+
+    function reviewBtnHtml(id, label = 'Review') {
+      return `<button class="btn review" onclick="event.stopPropagation(); startReview(${id})">${label}</button>`;
+    }
+
+    window.startReview = (id) => {
+      selectedAppId = id;
+      showTab('detail');
+      renderDetail(id).then(() => {
+        const panel = document.getElementById('reviewPanel');
+        if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    };
+
+    async function loadApps() {
+      const apps = await api('/applications');
+      const reviewer = isReviewerRole();
+      const tbody = document.getElementById('appRows');
+      tbody.innerHTML = apps.map(a => appTableRow(a, reviewer ? reviewBtnHtml(a.id) : null)).join('');
+      bindAppRowClicks(tbody);
+
+      const reviewBody = document.getElementById('reviewRows');
+      if (reviewBody) {
+        const queue = apps.filter(a => a.current_status !== 'Closed' && a.current_status !== 'Cancelled');
+        reviewBody.innerHTML = queue.length ? queue.map(a => `
+          <tr data-id="${a.id}">
+            <td>${a.application_ref_no}</td><td>${a.applicant_name}</td><td>${a.loan_product_name}</td>
+            <td><span class="badge ${a.ready_for_review_flag ? 'ok' : 'warn'}">${a.current_status}</span></td>
+            <td>${a.completeness_percent}%</td>
+            <td>${reviewBtnHtml(a.id, 'Review Application')}</td>
+          </tr>`).join('') : '<tr><td colspan="6">No applications in review queue.</td></tr>';
+      }
+    }
+
+    function reviewStepClass(done, active) {
+      if (done) return 'done';
+      if (active) return 'active';
+      return '';
+    }
+
+    async function renderDetail(id) {
+      const [app, aiOutputs] = await Promise.all([
+        api(`/applications/${id}`),
+        api(`/applications/${id}/ai-outputs`).catch(() => []),
+      ]);
+      const docOpts = refData.document_types.map(d => `<option value="${d.id}">${d.type_name}</option>`).join('');
+      const userOptsByRoles = (roles) => refData.users
+        .filter(u => roles.includes(u.role))
+        .map(u => `<option value="${u.id}">${escapeHtml(u.full_name)} (${escapeHtml(u.role)})</option>`)
+        .join('');
+      const ownerOpts = userOptsByRoles(['Loan Officer', 'Operations User', 'Supervisor']);
+      const rmOpts = userOptsByRoles(['Relationship Manager']);
+      const checklist = app.checklist_items.map(i => `
+        <tr><td>${i.document_type_name}</td><td>${i.status}</td><td>${i.received_count}/${i.required_count}</td></tr>`).join('');
+      const docs = (app.document_submissions || []);
+      const docStatusLabel = (d) => {
+        if (d.validation_status === 'Valid' && (app.current_status === 'Closed' || app.current_status === 'Sent for Review')) {
+          return 'Review Completed';
+        }
+        return d.validation_status;
+      };
+      const docStatusClass = (d) => {
+        const label = docStatusLabel(d);
+        if (label === 'Review Completed' || label === 'Valid') return 'ok';
+        if (label === 'Invalid') return 'bad';
+        return 'warn';
+      };
+      const docRows = docs.length ? docs.map(d => `
+        <tr>
+          <td>${d.id}</td>
+          <td>${d.document_type_name}</td>
+          <td>${d.file_name}</td>
+          <td><span class="badge ${docStatusClass(d)}">${escapeHtml(docStatusLabel(d))}</span></td>
+          <td>${d.submission_source}</td>
+        </tr>`).join('') : '<tr><td colspan="5">No documents uploaded yet.</td></tr>';
+      const allowed = new Set(app.allowed_status_transitions || []);
+      const readinessOutputs = aiOutputs.filter(o => o.output_type === 'Readiness Summary');
+      const hasReadiness = readinessOutputs.length > 0;
+      const approvedReadiness = readinessOutputs.some(o => o.approval_status === 'Approved');
+      const pendingAi = aiOutputs.filter(o => o.approval_status === 'PendingUserReview');
+      const pendingAiHtml = pendingAi.length ? pendingAi.map(o => `
+        <div class="ai-pending">
+          <strong>${escapeHtml(o.output_type)}</strong> · ${escapeHtml(o.approval_status)}
+          ${show(can('approve_ai_output'), `
+            <div class="actions" style="margin-top:.5rem">
+              <button class="btn" onclick="approveAi(${o.id},'Approved')">Approve</button>
+              <button class="btn secondary" onclick="approveAi(${o.id},'Rejected')">Reject</button>
+            </div>`)}
+          <pre style="max-height:120px;margin-top:.5rem">${escapeHtml((o.content || '').slice(0, 600))}</pre>
+        </div>`).join('') : '<p style="color:var(--muted);font-size:.85rem">No AI outputs awaiting approval.</p>';
+
+      const role = currentUser()?.role || '';
+      const showOpsStatus = can('status_under_validation') || can('status_awaiting_customer');
+      const showReviewCompletion = role === 'Reviewer' || role === 'Admin';
+      const showReadinessPrep = can('readiness_summary') && !showReviewCompletion;
+      const showReviewActions = can('status_ready_for_review') || can('status_sent_for_review') || can('close_application');
+      const canMarkReady = app.ready_for_review_flag || (app.completeness_percent >= 100 && app.pending_document_count === 0);
+
+      const reviewSteps = `
+        <ol class="review-steps">
+          <li class="${reviewStepClass(hasReadiness, !hasReadiness && app.ready_for_review_flag)}">1. Generate readiness summary</li>
+          <li class="${reviewStepClass(approvedReadiness, hasReadiness && !approvedReadiness)}">2. Reviewer approves AI summary</li>
+          <li class="${reviewStepClass(app.current_status === 'Ready for Review' || app.current_status === 'Sent for Review' || app.current_status === 'Closed', approvedReadiness && allowed.has('Ready for Review'))}">3. Mark Ready for Review</li>
+          <li class="${reviewStepClass(app.current_status === 'Sent for Review' || app.current_status === 'Closed', app.current_status === 'Ready for Review')}">4. Send for Review</li>
+          <li class="${reviewStepClass(app.current_status === 'Closed', app.current_status === 'Sent for Review')}">5. Close application (complete)</li>
+        </ol>`;
+
+      const opsStatusBtns = [
+        statusBtn(id, 'Under Validation', 'Under Validation', 'status_under_validation', allowed),
+        statusBtn(id, 'Awaiting Customer', 'Awaiting Customer Response', 'status_awaiting_customer', allowed),
+      ].join('');
+
+      const readyHint = !canMarkReady
+        ? `Upload all mandatory documents first (${app.completeness_percent}% complete, ${app.pending_document_count} pending)`
+        : `Cannot mark Ready for Review from status "${app.current_status}"`;
+      const reviewBtns = [
+        reviewActionBtn(id, 'Mark Ready for Review', 'Ready for Review', 'status_ready_for_review', allowed, canMarkReady, readyHint, 'btn'),
+        reviewActionBtn(id, 'Send for Review', 'Sent for Review', 'status_sent_for_review', allowed, app.current_status === 'Ready for Review', 'Mark Ready for Review first', 'btn'),
+        app.current_status === 'Closed' ? '' : (
+          can('close_application') && app.current_status === 'Sent for Review'
+            ? `<button class="btn warn" onclick="closeApp(${id})">Complete Review — Close</button>`
+            : (can('close_application') ? `<button class="btn warn" disabled title="Send for Review first">Complete Review — Close</button>` : '')
+        ),
+      ].join('');
+      const reviewHint = !canMarkReady
+        ? `<p class="review-hint">Mark Ready for Review unlocks when all mandatory documents are received (${app.completeness_percent}% complete, ${app.pending_document_count} pending).</p>`
+        : app.current_status === 'Ready for Review'
+          ? `<p class="review-hint">Documents complete — click <strong>Send for Review</strong> to continue.</p>`
+          : app.current_status === 'Sent for Review'
+            ? `<p class="review-hint">Application sent for review — click <strong>Complete Review — Close</strong> to finish.</p>`
+            : app.current_status === 'Closed'
+              ? `<p class="review-hint">Application review is complete (Closed).</p>`
+              : `<p class="review-hint">Documents complete — click <strong>Mark Ready for Review</strong>. Acting as: ${escapeHtml(role)}.</p>`;
+      const reviewStatusBar = showReviewActions ? `
+        <div class="review-banner" style="margin-top:.75rem">
+          <h3 style="margin:0 0 .5rem;color:var(--accent)">Review Status Actions</h3>
+          <p style="margin:0;font-size:.88rem">Completeness <strong>${app.completeness_percent}%</strong> · Docs ready: <strong>${canMarkReady ? 'Yes' : 'No'}</strong> · Status: <strong>${escapeHtml(app.current_status)}</strong></p>
+          <div class="actions" style="margin-top:.5rem">${reviewBtns}</div>
+          ${reviewHint}
+        </div>` : '';
+
+      document.getElementById('detailCard').innerHTML = `
+        <h2>${app.application_ref_no} — ${app.applicant_name}</h2>
+        <p>${app.loan_product_name} · ₹${app.requested_amount.toLocaleString()} · <span class="badge ${app.ready_for_review_flag?'ok':'warn'}">${app.current_status}</span></p>
+        <p>Completeness: <strong>${app.completeness_percent}%</strong> · Pending docs: <strong>${app.pending_document_count}</strong>
+          · Acting as: <strong>${escapeHtml(currentUser()?.role || '—')}</strong></p>
+        ${app.owner_name || app.rm_name ? `<p style="font-size:.88rem;color:var(--muted)">Assigned — Owner: <strong>${escapeHtml(app.owner_name || '—')}</strong> · RM: <strong>${escapeHtml(app.rm_name || '—')}</strong></p>` : ''}
+        ${show(showReviewCompletion, `
+          <div class="review-banner">
+            <p style="margin:0 0 .5rem;font-size:.9rem">Reviewers can complete review on any application — no assignment required.</p>
+            <button class="btn review" onclick="startReview(${id})">Review Application</button>
+          </div>`)}
+        ${reviewStatusBar}
+        ${show(!showReviewActions && canMarkReady && app.current_status !== 'Closed', `
+          <p class="review-hint">All documents received. Switch <strong>Acting as</strong> to <strong>Sanjay Mehta (Reviewer)</strong> or <strong>Vikram Singh (Operations)</strong> to mark Ready for Review.</p>`)}
+        <h3>Checklist</h3>
+        <table><thead><tr><th>Document</th><th>Status</th><th>Received</th></tr></thead><tbody>${checklist}</tbody></table>
+        ${show(can('derive_checklist'), `
+          <div class="actions"><button class="btn secondary" onclick="deriveChecklist(${id})">Derive Checklist</button></div>`)}
+        ${show(can('upload_document'), `
+          <h3>Upload Document</h3>
+          <div class="row2">
+            <label>Type<select id="docType">${docOpts}</select></label>
+            <label>File<input type="file" id="docFile" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" /></label>
+          </div>
+          <div class="actions"><button class="btn" onclick="uploadDoc(${id})">Register Document</button></div>`)}
+        ${show(docs.length > 0 || can('upload_document'), `
+          <h3>Uploaded Documents</h3>
+          <table><thead><tr><th>ID</th><th>Type</th><th>File</th><th>Status</th><th>Source</th></tr></thead><tbody>${docRows}</tbody></table>`)}
+        ${show(can('missing_document_check'), `
+          <h3>LLM Missing Document Check</h3>
+          <p style="color:var(--muted);font-size:.85rem">Identifies which required documents are still missing or incomplete.</p>
+          <div class="actions"><button class="btn warn" onclick="llmMissingCheck(${id})">Check Missing Documents</button></div>
+          <div id="missingCheckOut"></div>`)}
+        ${show(can('reminder_draft'), `
+          <h3>Customer Reminder</h3>
+          <div class="actions"><button class="btn" onclick="aiReminder(${id})">Generate Reminder Draft</button></div>
+          <pre id="aiReminderOut"></pre>`)}
+        ${show(can('assign_application'), `
+          <h3>Admin — Assign Roles to Application</h3>
+          <p style="color:var(--muted);font-size:.85rem">Assign responsible users by role. Reviewers can still access all applications without assignment.</p>
+          <div class="row2">
+            <label>Owner (Loan Officer / Operations)<select id="ownerId">${ownerOpts}</select></label>
+            <label>Relationship Manager<select id="rmId">${rmOpts}</select></label>
+          </div>
+          <div class="actions"><button class="btn secondary" onclick="assignApp(${id})">Apply Assignment</button></div>`)}
+        ${show(showOpsStatus && opsStatusBtns, `
+          <h3>Operations Status</h3>
+          <div class="actions">${opsStatusBtns}</div>`)}
+        ${show(showReadinessPrep, `
+          <h3>Review Preparation</h3>
+          <p style="color:var(--muted);font-size:.85rem">Generate readiness summary for the Reviewer to approve.</p>
+          <div class="actions"><button class="btn" onclick="aiReadiness(${id})">Generate Readiness Summary</button></div>
+          <pre id="aiOut"></pre>`)}
+        ${show(showReviewCompletion, `
+          <div id="reviewPanel">
+          <h3>Review Completion</h3>
+          ${reviewSteps}
+          <div id="aiPending">${pendingAiHtml}</div>
+          <div class="actions" style="margin-top:.75rem">${reviewBtns}</div>
+          <pre id="aiOut"></pre>
+          </div>`)}`;
+    }
+
+    window.deriveChecklist = async (id) => { await api(`/applications/${id}/checklist/derive`, {method:'POST'}); toast('Checklist derived'); renderDetail(id); loadApps(); };
+    window.uploadDoc = async (id) => {
+      const file = document.getElementById('docFile').files[0];
+      if (!file) return toast('Select a file', true);
+      const fd = new FormData();
+      fd.append('document_type_id', document.getElementById('docType').value);
+      fd.append('file', file);
+      fd.append('submission_source', 'Branch Scan');
+      const res = await fetch(`${API}/applications/${id}/documents`, { method:'POST', headers: headers(), body: fd });
+      const data = await res.json();
+      if (!res.ok) return toast(data.detail || 'Upload failed', true);
+      toast(`Uploaded submission #${data.document_submission_id}`); renderDetail(id); loadApps();
+    };
+    window.assignApp = async (id) => {
+      try {
+        await api(`/applications/${id}/assignments`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+          owner_user_id: +document.getElementById('ownerId').value,
+          rm_user_id: +document.getElementById('rmId').value,
+          assignment_reason: 'Admin role assignment',
+        })});
+        toast('Roles assigned to application'); renderDetail(id);
+      } catch (e) { toast(e.message, true); }
+    };
+    window.llmMissingCheck = async (id) => {
+      try {
+        const out = await api(`/ai/applications/${id}/missing-document-check`, { method:'POST' });
+        renderMissingDocCheck(out);
+        const missing = out.llm_check?.missing_documents?.length ?? out.deterministic_missing?.length ?? 0;
+        toast(missing ? `LLM check: ${missing} document type(s) still missing` : 'LLM check: all mandatory documents received');
+        loadApps();
+      } catch (e) { toast(e.message, true); }
+    };
+
+    window.aiReminder = async (id) => {
+      try {
+        const out = await api(`/ai/applications/${id}/reminder-drafts`, { method:'POST', headers:{'Content-Type':'application/json'}, body: '{}' });
+        const el = document.getElementById('aiReminderOut');
+        const pending = (out.pending_documents || []).length
+          ? out.pending_documents.map(d => `• ${d}`).join('\n')
+          : '• None — all mandatory documents received';
+        if (el) el.textContent = `Pending documents (from checklist):\n${pending}\n\n---\n\n${out.content}`;
+        toast(out.pending_documents?.length ? `Reminder drafted for ${out.pending_documents.length} pending item(s)` : 'Reminder drafted — no pending documents');
+      } catch (e) { toast(e.message, true); }
+    };
+    window.aiReadiness = async (id) => {
+      try {
+        const out = await api(`/ai/applications/${id}/readiness-summaries`, { method:'POST' });
+        const el = document.getElementById('aiOut');
+        if (el) el.textContent = out.content + '\n\nRecommendation: ' + (out.recommendation||'');
+        toast('Readiness summary generated — approve it to continue review');
+        renderDetail(id);
+      } catch (e) { toast(e.message, true); }
+    };
+    window.approveAi = async (outputId, decision) => {
+      try {
+        await api(`/ai/outputs/${outputId}/approvals`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ decision, reviewer_comments: 'Reviewed in UI' }) });
+        toast(`AI output ${decision.toLowerCase()}`);
+        if (selectedAppId) renderDetail(selectedAppId);
+      } catch (e) { toast(e.message, true); }
+    };
+    window.transition = async (id, status) => {
+      try {
+        const out = await api(`/applications/${id}/status-transitions`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ target_status: status, reason: 'UI action' }) });
+        const msg = out.documents_finalized ? `Status updated — ${out.documents_finalized} document(s) marked review completed` : 'Status updated';
+        toast(msg); renderDetail(id); loadApps();
+      } catch (e) { toast(e.message, true); }
+    };
+    window.closeApp = async (id) => {
+      try {
+        const out = await api(`/applications/${id}/closure`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+          closure_outcome: 'ReadyForReview', closure_reason: 'All mandatory documents validated', }) });
+        const msg = out.documents_finalized ? `Review completed — ${out.documents_finalized} document(s) finalized` : 'Application closed';
+        toast(msg); renderDetail(id); loadApps();
+      } catch (e) { toast(e.message, true); }
+    };
+
+    function showTab(name) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(name).classList.add('active');
+      document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      if (name === 'dashboard') loadDashboard();
+      if (name === 'triage' || name === 'review') loadApps();
+    }
+    document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+    (async () => {
+      await loadRef();
+      await loadDashboard();
+      await loadApps();
+    })();
+  </script>
+</body>
+</html>
